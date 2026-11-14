@@ -1,4 +1,4 @@
-# first-rag · ghdoc
+# DocGoDoc
 
 CLI em TypeScript que ingere READMEs de repositórios do GitHub em um banco
 vetorial (Chroma) e responde perguntas sobre eles usando o LLM **gratuito** da
