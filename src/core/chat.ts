@@ -14,6 +14,7 @@ type Chain = ReturnType<typeof buildChain>;
 // Cache de chains por provider/modelo/temperatura para não recriar a cada pergunta
 const chainCache = new Map<string, Promise<Chain>>();
 
+// Resolve as opções do LLM, aplicando valores padrão do config caso não sejam fornecidos
 function resolveOptions(options?: Partial<LlmOptions>): LlmOptions {
   return {
     provider: options?.provider ?? config.llm.provider,
@@ -22,6 +23,8 @@ function resolveOptions(options?: Partial<LlmOptions>): LlmOptions {
   };
 }
 
+
+// Cria ou recupera do cache a chain RAG para o provider/modelo/temperatura especificados
 function getChain(options: LlmOptions): Promise<Chain> {
   const key = `${options.provider}:${options.model ?? 'default'}:${options.temperature}`;
 
