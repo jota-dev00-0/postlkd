@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { createBatch, resumeBatch } from '../dist/core/post-batch.js';
 import { listBatches } from '../dist/storage/batch-paths.js';
 import { listPosts } from '../dist/storage/post-files.js';
+import { showBatchResult } from '../dist/cli/create.js';
 
 const docA = { repository: 'org/a', revision: 'r1', path: 'README.md', text: 'A valida uma entrada e produz um relatório Markdown.' };
 const docB = { ...docA, repository: 'org/b', text: 'B transforma rascunhos em calendários semanais.' };
@@ -241,4 +242,23 @@ test('04-posts AC 05 avulso com distribuição manual usa só o repositório des
   const saved = await readFile(join(service.root, result.id, 'content', 'post-01.md'), 'utf8');
   assert.match(saved, /org\/b\/blob\/r1\/README\.md/);
   assert.doesNotMatch(saved, /org\/a\/blob/);
+});
+
+test('04-posts AC 16 o segundo envio encontra o primeiro Markdown e cota esgotada deixa a pauta pendente', async (t) => {
+  let calls = 0, original;
+  const service = await batchServices(t, groqPostModel({ free: true, consent: true }, async () => {
+    calls++;
+    if (calls === 1) return JSON.stringify({ topics: topics.slice(0, 2) });
+    if (calls === 2) return JSON.stringify(response);
+    const [id] = await listBatches(service.root);
+    original = await readFile(join(service.root, id, 'content', 'post-01.md'), 'utf8');
+    assert.ok(original.includes(response.body));
+    throw { status: 429 };
+  }));
+  const result = await createBatch(service, { ...request, quantity: 2 }, [docA], async () => false);
+  const messages = [];
+  showBatchResult({ write: (line) => messages.push(line), decorations: false }, result);
+  assert.match(messages.join('\n'), /post-02: Cota Groq Free esgotada\. Tente mais tarde\.\nPendentes: post-02/);
+  assert.equal(await readFile(join(service.root, result.id, 'content', 'post-01.md'), 'utf8'), original);
+  assert.deepEqual(await listPosts(service.root, result.id), ['post-01']);
 });

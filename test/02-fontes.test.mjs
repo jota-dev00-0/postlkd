@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { publicRepository, repositoryName } from '../dist/github/repositories.js';
 import { discoverDocuments } from '../dist/github/documents.js';
 import { indexSelectedSources } from '../dist/core/vectorstore.js';
+import { defaults } from '../dist/config/preferences.js';
+import { createFromTerminal } from '../dist/cli/create.js';
 
 const pub = { private: false, visibility: 'public', default_branch: 'main' };
 
@@ -134,6 +136,28 @@ test('02-fontes AC 01 AC 11 descobre origens públicas distintas e só consulta 
     [['org/x', 'README.md', 'texto c'], ['org/y', 'README.md', 'outro conteúdo']]);
   assert.deepEqual(calls.filter((path) => path.includes('org/private')), ['/repos/org/private']);
   assert.match(messages.join('\n'), /org\/private: fonte indisponível/);
+});
+
+test('02-fontes AC 09 AC 10 motivos chegam ao terminal e não há geração sem documentos', async () => {
+  const replies = ['org/missing org/network org/quota org/x', '1', '2', '', '', '', '', '', '', '', 's'];
+  const lines = [];
+  await createFromTerminal({ decorations: false, ask: async () => replies.shift() ?? '', write: (line) => lines.push(line) },
+    undefined, {
+      readPreferences: async () => defaults,
+      discoverDocuments: (inputs, options, report) => discoverDocuments(inputs, options, report, async (path, raw) => {
+        if (path === '/repos/org/missing') throw { response: { status: 404 } };
+        if (path === '/repos/org/quota') throw { response: { status: 429 } };
+        if (path === '/repos/org/network') throw new Error('Falha local de rede');
+        return github([blob('empty.js', 'c')])(path, raw);
+      }),
+      createBatch: async () => assert.fail('não deve criar lote'),
+      outputRoot: () => '/unused',
+      groqPostModel: () => assert.fail('não deve enviar documentos'),
+    });
+  for (const diagnostic of ['org/missing: repositório ou arquivo inacessível', 'org/quota: cota GitHub esgotada',
+    'org/network: falha de rede ou resposta inválida do GitHub', 'org/x: nenhum Markdown elegível.']) {
+    assert.ok(lines.includes(diagnostic), diagnostic);
+  }
 });
 
 test('02-fontes AC 11 fontes privadas ou sem visibilidade verificável são recusadas', async () => {

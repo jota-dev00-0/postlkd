@@ -195,3 +195,15 @@ test('04-posts AC 14 CLI oferece outra fonte quando o Markdown é insuficiente',
   assert.ok(cli.prompts.some((prompt) => prompt.includes('outro repositório público')));
   assert.match(cli.lines.join('\n'), /1 post\(s\) salvo\(s\)/);
 });
+
+test('01-cli AC 07 AC 09 progresso formatado e corpo de erro do modelo não é impresso', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cli = formTerminal([...form]);
+  cli.decorations = true;
+  await createFromTerminal(cli, undefined, { ...dependencies(root),
+    groqPostModel: () => async () => { throw new Error(doc.text + ' auth=exemplo'); } });
+  assert.match(cli.lines.join('\n'), /\x1b\[36m┌─ Gerando post-01 ─┐/);
+  assert.match(cli.lines.join('\n'), /Geração: Falha na chamada ao provedor/);
+  assert.doesNotMatch(cli.lines.join('\n'), /CLI writes Markdown|auth=exemplo/);
+});

@@ -5,7 +5,7 @@ import { postId, writePost } from '../storage/post-files.js';
 import { draftPost, InsufficientSources } from './post-draft.js';
 import { assertRequest, GROQ_MODEL_WINDOW, planTopics, type Generation, type PostRequest, type Topic } from './post-planner.js';
 import { prepareContext, redactSecrets, type ContextUse } from './post-context.js';
-import type { PostModel } from './llm/post-provider.js';
+import { PostProviderError, type PostModel } from './llm/post-provider.js';
 
 interface BatchOptions {
   request: PostRequest;
@@ -32,7 +32,12 @@ export interface BatchResult {
 function generation(services: BatchServices, docs: SourceDocument[]): Generation {
   const model: PostModel = async (prompt, maxTokens) => {
     services.signal?.throwIfAborted();
-    return services.model(prompt, maxTokens);
+    try {
+      return await services.model(prompt, maxTokens);
+    } catch (error) {
+      if (error instanceof PostProviderError) throw error;
+      throw new Error('Falha na chamada ao provedor.');
+    }
   };
   return { model, context: services.context ?? prepareContext(docs), report: services.report, modelWindow: GROQ_MODEL_WINDOW };
 }
