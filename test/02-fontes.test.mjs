@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicRepository, repositoryName } from '../dist/github/repositories.js';
 import { discoverDocuments } from '../dist/github/documents.js';
+import { indexSelectedSources } from '../dist/core/vectorstore.js';
 
 const pub = { private: false, visibility: 'public', default_branch: 'main' };
 
@@ -77,6 +78,46 @@ test('02-fontes AC 10 ausência de Markdown elegível impede a geração', async
   await assert.rejects(discoverDocuments(['org/x'], limits, (line) => report.push(line), github([blob('code.js', 'c')])),
     /Nenhum Markdown elegível/);
   assert.match(report.join('\n'), /org\/x: nenhum Markdown elegível/);
+});
+
+function vectorStore() {
+  const rows = new Map();
+  return {
+    rows,
+    async addDocuments(documents, { ids }) {
+      ids.forEach((id, i) => rows.set(id, documents[i]));
+      return ids;
+    },
+    async similaritySearch(query, k, filter) {
+      return [...rows.values()].reverse().filter((row) => filter.sourceKey.$in.includes(row.metadata.sourceKey)).slice(0, k);
+    },
+  };
+}
+
+const source = (repository, revision, path, text) => ({ repository, revision, path, text });
+const a = source('org/a', 'rev1', 'README.md', 'origem a');
+const b = source('org/b', 'rev1', 'README.md', 'origem b');
+
+test('02-fontes AC 06 filtro limita a busca antes de aplicar k', async () => {
+  const retrieve = await indexSelectedSources([a, b], vectorStore());
+  assert.deepEqual(await retrieve('origem b', (doc) => doc.repository === 'org/a', 1), [{ ...a, chunk: 1 }]);
+});
+
+test('02-fontes AC 07 reindexação mantém as mesmas chaves consultáveis', async () => {
+  const store = vectorStore();
+  const first = await indexSelectedSources([a], store);
+  const next = await indexSelectedSources([a], store);
+  assert.equal(store.rows.size, 1);
+  assert.deepEqual(await next('origem', () => true), await first('origem', () => true));
+});
+
+test('02-fontes AC 08 consulta à nova revisão não inclui conteúdo alterado ou removido', async () => {
+  const store = vectorStore();
+  const removed = source('org/a', 'rev1', 'removed.md', 'removido');
+  await indexSelectedSources([a, removed], store);
+  const changed = source('org/a', 'rev2', 'README.md', 'atualizado');
+  const retrieve = await indexSelectedSources([changed], store);
+  assert.deepEqual(await retrieve('removido', () => true), [{ ...changed, chunk: 1 }]);
 });
 
 test('02-fontes AC 11 fontes privadas ou sem visibilidade verificável são recusadas', async () => {
