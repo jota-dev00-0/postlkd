@@ -5,6 +5,12 @@ import { prepareContext } from '../dist/core/post-context.js';
 import { draftPost } from '../dist/core/post-draft.js';
 import { groqAdapter } from '../dist/core/llm/groq.js';
 import { groqPostModel } from '../dist/core/llm/post-provider.js';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createBatch, resumeBatch } from '../dist/core/post-batch.js';
+import { listBatches } from '../dist/storage/batch-paths.js';
+import { listPosts } from '../dist/storage/post-files.js';
 
 const docA = { repository: 'org/a', revision: 'r1', path: 'README.md', text: 'A valida uma entrada e produz um relatório Markdown.' };
 const docB = { ...docA, repository: 'org/b', text: 'B transforma rascunhos em calendários semanais.' };
@@ -131,4 +137,80 @@ test('04-posts AC 15 impõe Groq Free e não continua após cota esgotada', asyn
   assert.equal(calls, 0);
   await assert.rejects(groqPostModel({ free: true, consent: true }, send)('texto', 640), /Tente em 42 s/);
   assert.equal(calls, 1);
+});
+
+async function batchServices(t, model) {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-drafts-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return { root, model, report: () => {}, date: new Date(2026, 11, 21) };
+}
+
+const topics = ['Validar', 'Ler', 'Formatar', 'Documentar', 'Revisar'].map((title) => ({ ...topic, title }));
+
+test('04-posts AC 01 lote padrão salva cinco posts com seis chamadas', async (t) => {
+  let calls = 0;
+  const service = await batchServices(t, async () => calls++ === 0 ? { topics } : { ...response, title: topics[calls - 2].title });
+  const result = await createBatch(service, request, [docA], async () => false);
+  assert.equal(calls, 6);
+  assert.deepEqual(result.completed, ['post-01', 'post-02', 'post-03', 'post-04', 'post-05']);
+  for (const [index, id] of result.completed.entries()) {
+    assert.match(await readFile(join(service.root, result.id, 'content', id + '.md'), 'utf8'), new RegExp('^# ' + topics[index].title));
+  }
+});
+
+test('04-posts AC 02 lote de quantidade personalizada mantém a quantidade solicitada', async (t) => {
+  let calls = 0;
+  const service = await batchServices(t, async () => calls++ === 0 ? { topics: topics.slice(0, 2) } : response);
+  const result = await createBatch(service, { ...request, quantity: 2 }, [docA], async () => false);
+  assert.deepEqual(await listPosts(service.root, result.id), ['post-01', 'post-02']);
+});
+
+test('04-posts AC 14 critérios de insuficiência oferecem confirmação antes de gravar menos', async (t) => {
+  let calls = 0;
+  const service = await batchServices(t, async () => { calls++; return { topics: [topic] }; });
+  const result = await createBatch(service, request, [docA], async (available) => {
+    assert.equal(available, 1);
+    return false;
+  });
+  assert.equal(result, undefined);
+  assert.equal(calls, 1);
+  assert.deepEqual(await listBatches(service.root), []);
+});
+
+test('04-posts AC 16 falha parcial informa pendência e preserva edição na retomada', async (t) => {
+  let calls = 0;
+  const service = await batchServices(t, async () => [ { topics: topics.slice(0, 2) }, response, { broken: true } ][calls++]);
+  const first = await createBatch(service, { ...request, quantity: 2 }, [docA], async () => false);
+  assert.deepEqual(first.completed, ['post-01']);
+  assert.deepEqual(first.pending, ['post-02']);
+  assert.match(first.reason, /^post-02:.*campos/);
+  const edited = join(service.root, first.id, 'content', 'post-01.md');
+  await writeFile(edited, 'Edição do autor.');
+  const result = await resumeBatch({ ...service, date: new Date(2027, 0, 10), model: async (prompt) => {
+    assert.match(prompt, /"title":"Ler"/);
+    return response;
+  } }, first.id);
+  assert.equal(result.id, first.id);
+  assert.deepEqual(result.pending, []);
+  assert.deepEqual(result.completed, ['post-01', 'post-02']);
+  assert.equal(await readFile(edited, 'utf8'), 'Edição do autor.');
+});
+
+test('04-posts AC 17 post avulso completo com exatamente uma chamada', async (t) => {
+  let calls = 0;
+  const service = await batchServices(t, async (prompt) => {
+    calls++;
+    assert.match(prompt, /Escolha uma das fontes/);
+    return response;
+  });
+  const result = await createBatch(service, { ...request, quantity: 1 }, [docA], async () => false);
+  assert.equal(calls, 1);
+  assert.deepEqual(result.completed, ['post-01']);
+});
+
+test('04-posts AC 19 salva prompt visual via geração textual sem credencial de imagem', async (t) => {
+  const service = await batchServices(t, async () => response);
+  const result = await createBatch(service, { ...request, quantity: 1 }, [docA], async () => false);
+  const saved = await readFile(join(service.root, result.id, 'content', 'post-01.md'), 'utf8');
+  assert.ok(saved.includes('## Prompt de imagem\n\n' + response.imagePrompt));
 });

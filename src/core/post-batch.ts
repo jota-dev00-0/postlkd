@@ -1,0 +1,107 @@
+import type { SourceDocument } from '../github/documents.js';
+import { reserveBatch } from '../storage/batch-paths.js';
+import { loadManifest, saveManifest, withBatch, type BatchManifest } from '../storage/batch-manifest.js';
+import { postId, writePost } from '../storage/post-files.js';
+import { draftPost, InsufficientSources } from './post-draft.js';
+import { assertRequest, planTopics, type Generation, type PostRequest, type Topic } from './post-planner.js';
+import { prepareContext, redactSecrets } from './post-context.js';
+import type { PostModel } from './llm/post-provider.js';
+
+interface BatchOptions {
+  request: PostRequest;
+  documents: SourceDocument[];
+  forceRag: boolean;
+}
+
+export interface BatchServices {
+  root: string;
+  model: PostModel;
+  report: (line: string) => void;
+  signal?: AbortSignal;
+  date?: Date;
+  context?: Generation['context'];
+}
+
+export interface BatchResult {
+  id: string;
+  completed: string[];
+  pending: string[];
+  reason?: string;
+}
+
+function generation(services: BatchServices, docs: SourceDocument[]): Generation {
+  const model: PostModel = async (prompt, maxTokens) => {
+    services.signal?.throwIfAborted();
+    return services.model(prompt, maxTokens);
+  };
+  return { model, context: services.context ?? prepareContext(docs), report: services.report };
+}
+
+export async function createBatch(
+  services: BatchServices, options: PostRequest, input: SourceDocument[],
+  acceptSmaller: (available: number) => Promise<boolean>,
+): Promise<BatchResult | undefined> {
+  assertRequest(options);
+  const documents = input.map((doc) => ({ ...doc, text: redactSecrets(doc.text) }));
+  const request = { ...options, notes: redactSecrets(options.notes), focus: redactSecrets(options.focus) };
+  const engine = generation(services, documents);
+  services.signal?.throwIfAborted();
+  if (request.quantity === 1) {
+    // A valid single post uses just one completion, including topic selection.
+    const draft = await draftPost(engine, request, null);
+    const id = await reserveBatch(services.root, services.date);
+    await writePost(services.root, id, postId(1), draft);
+    services.report('Salvo: ' + id + '/' + postId(1));
+    return { id, completed: [postId(1)], pending: [] };
+  }
+  services.report('Planejando pautas');
+  const { topics, strategy } = await planTopics(engine, request);
+  if (!topics.length) throw new InsufficientSources(0);
+  if (topics.length < request.quantity && !await acceptSmaller(topics.length)) return undefined;
+  services.signal?.throwIfAborted();
+  const id = await reserveBatch(services.root, services.date);
+  const manifest: BatchManifest<Topic, BatchOptions> = {
+    version: 1, options: { request, documents, forceRag: strategy === 'rag' },
+    items: topics.map((payload, index) => ({ id: postId(index + 1), status: 'pending', payload })),
+  };
+  return withBatch(services.root, id, async () => {
+    await saveManifest(services.root, id, manifest);
+    return runPending(services, id, manifest, engine);
+  });
+}
+
+async function runPending(
+  services: BatchServices, id: string, manifest: BatchManifest<Topic, BatchOptions>, engine: Generation,
+): Promise<BatchResult> {
+  let reason: string | undefined;
+  for (const item of manifest.items) {
+    if (item.status !== 'pending') continue;
+    if (services.signal?.aborted) {
+      reason = 'Operação cancelada.';
+      break;
+    }
+    try {
+      services.report('Gerando ' + item.id);
+      const draft = await draftPost(engine, manifest.options.request, item.payload, manifest.options.forceRag);
+      await writePost(services.root, id, item.id, draft);
+      item.status = 'completed';
+      await saveManifest(services.root, id, manifest);
+      services.report('Salvo: ' + id + '/' + item.id);
+    } catch (error) {
+      reason = item.id + ': ' + (error instanceof Error ? redactSecrets(error.message) : 'falha na geração');
+      break;
+    }
+  }
+  return {
+    id, reason,
+    completed: manifest.items.filter((item) => item.status === 'completed').map((item) => item.id),
+    pending: manifest.items.filter((item) => item.status === 'pending').map((item) => item.id),
+  };
+}
+
+export async function resumeBatch(services: BatchServices, id: string): Promise<BatchResult> {
+  return withBatch(services.root, id, async () => {
+    const plan = await loadManifest<Topic, BatchOptions>(services.root, id);
+    return runPending(services, id, plan, generation(services, plan.options.documents));
+  });
+}

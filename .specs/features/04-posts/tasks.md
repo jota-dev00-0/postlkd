@@ -85,8 +85,8 @@ T1 → T2 → T3 → T4
 
 **Done when**:
 
-- [ ] Passam os checks C1, C2, C13, C14, C16, C17, C18 e C19 aplicáveis à tarefa, com os testes escritos em `test/04-posts.test.mjs` junto com a mudança.
-- [ ] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
+- [x] Passam os checks C1, C2, C13, C14, C16, C17, C18 e C19 aplicáveis à tarefa, com os testes escritos em `test/04-posts.test.mjs` junto com a mudança.
+- [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
 **Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs`
