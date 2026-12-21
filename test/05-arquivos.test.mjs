@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { batchPath, reserveBatch, listBatches } from '../dist/storage/batch-paths.js';
 import { listPosts, readPost, writePost } from '../dist/storage/post-files.js';
 import { loadManifest, saveManifest, withBatch } from '../dist/storage/batch-manifest.js';
+import { deleteBatch, deletePosts } from '../dist/storage/delete-content.js';
 
 async function output(t) {
   const path = await mkdtemp(join(tmpdir(), 'postlkd-output-'));
@@ -82,4 +83,66 @@ test('05-arquivos AC 12 plano incompleto distingue itens gravados de pendentes a
   const plan = await withBatch(root, batch, () => loadManifest(root, batch));
   assert.deepEqual(plan.items.map((item) => item.status), ['completed', 'pending']);
   assert.match(await readPost(root, batch, 'post-01'), /Texto do autor/);
+});
+
+test('05-arquivos AC 06 prévia da seleção contém Markdown e imagem associados', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await writeFile(join(root, batch, 'content', 'post-01.png'), 'imagem');
+  await deletePosts(root, batch, ['post-01'], async (targets) => {
+    assert.deepEqual(targets, ['post-01.md', 'post-01.png']);
+    assert.match(await readPost(root, batch, 'post-01'), /Título/);
+    return false;
+  });
+});
+
+test('05-arquivos AC 07 exclusão confirmada remove a seleção e mantém vizinhos', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  for (const id of ['post-01', 'post-02', 'post-03']) await writePost(root, batch, id, draft);
+  const image = join(root, batch, 'content', 'post-01.png');
+  await writeFile(image, 'imagem');
+  await deletePosts(root, batch, ['post-01', 'post-03'], async () => true);
+  assert.deepEqual(await listPosts(root, batch), ['post-02']);
+  await assert.rejects(lstat(image), { code: 'ENOENT' });
+});
+
+test('05-arquivos AC 08 exclusão mostra o lote original na confirmação', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  assert.equal(await deleteBatch(root, batch, async (targets) => {
+    assert.deepEqual(targets, [batch]);
+    assert.ok(await batchPath(root, batch));
+    return false;
+  }), false);
+});
+
+test('05-arquivos AC 09 exclusão remove apenas o lote confirmado', async (t) => {
+  const root = await output(t);
+  const one = await reserveBatch(root), two = await reserveBatch(root);
+  await writePost(root, two, 'post-01', draft);
+  await deleteBatch(root, one, async () => true);
+  assert.deepEqual(await listBatches(root), [two]);
+  assert.match(await readPost(root, two, 'post-01'), /Título/);
+});
+
+test('05-arquivos AC 10 cancelar exclusão conserva arquivos', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  const original = await readPost(root, batch, 'post-01');
+  assert.equal(await deletePosts(root, batch, ['post-01'], async () => false), false);
+  assert.equal(await deleteBatch(root, batch, async () => false), false);
+  assert.equal(await readPost(root, batch, 'post-01'), original);
+});
+
+test('05-arquivos AC 11 remoção grava estado interno removed sem status editorial', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await saveManifest(root, batch, { version: 1, options: {}, items: [{ id: 'post-01', status: 'completed', payload: {} }] });
+  await deletePosts(root, batch, ['post-01'], async () => true);
+  const manifest = await loadManifest(root, batch);
+  assert.deepEqual(manifest.items, [{ id: 'post-01', status: 'removed', payload: {} }]);
 });
