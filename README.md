@@ -4,7 +4,7 @@ CLI para criar rascunhos de LinkedIn a partir de Markdown de repositórios GitHu
 
 ## Gerar e revisar posts
 
-Com Node.js 22 ou superior, instale as dependências e configure `GROQ_API_KEY` de uma conta Groq Free em `.env`.
+Pré-requisitos: Node.js 22 ou superior e npm. Instale as dependências e configure `GROQ_API_KEY` de uma conta Groq Free em `.env`.
 
 ```bash
 npm ci
@@ -79,7 +79,7 @@ src/
 ```bash
 git clone <url-do-repositorio>
 cd Postlkd
-npm install
+npm ci
 cp .env.example .env
 # edite o .env e preencha a chave do provider desejado
 ```
