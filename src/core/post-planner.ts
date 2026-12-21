@@ -90,7 +90,8 @@ export async function planTopics(engine: Generation, request: PostRequest) {
         (request.mode !== 'combinação' && request.mode !== topic.mode)) {
       throw new Error('A Groq devolveu uma pauta sem modalidade ou fonte válida.');
     }
-    const key = topic.title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    const key = JSON.stringify([topic.title, topic.angle].map((field) => field
+      .normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()));
     if (names.has(key)) throw new Error('A Groq devolveu pautas repetidas.');
     names.add(key);
     const count = (counts.get(topic.repository) ?? 0) + 1;
@@ -100,5 +101,8 @@ export async function planTopics(engine: Generation, request: PostRequest) {
     }
     return { title: topic.title.trim(), angle: topic.angle.trim(), mode: topic.mode, repository: topic.repository };
   });
+  if (request.mode === 'combinação' && topics.length > 1 && new Set(topics.map((topic) => topic.mode)).size < 2) {
+    throw new Error('O plano em combinação precisa incluir apresentação e conteúdo educativo.');
+  }
   return { topics, strategy };
 }

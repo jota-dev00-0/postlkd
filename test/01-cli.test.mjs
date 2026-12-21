@@ -103,7 +103,7 @@ test('01-cli AC 06 progresso indica descoberta, direct e salvamento', async (t) 
   t.after(() => rm(root, { recursive: true, force: true }));
   const cli = formTerminal([...form]);
   await createFromTerminal(cli, undefined, dependencies(root));
-  assert.match(cli.lines.join('\n'), /Buscando Markdown público\.\.\.\nContexto: direct\nSalvo:/);
+  assert.match(cli.lines.join('\n'), /Buscando Markdown público\.\.\.\nGerando post-01\nContexto: direct\nSalvo:/);
 });
 
 test('01-cli AC 09 diagnóstico identifica etapa e redige token', async () => {

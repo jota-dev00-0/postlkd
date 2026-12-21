@@ -19,8 +19,10 @@ export async function draftPost(
     'Caso a documentação não sustente a pauta, responda {"insufficient":true}. ' +
     'Pauta: ' + (topic ? JSON.stringify(topic) : 'Escolha uma das fontes e escreva uma pauta sustentada.');
   const answer = request.preferences.length === 'longo' ? 1100 : request.preferences.length === 'curto' ? 640 : 768;
+  const repositories = topic ? [topic.repository] : request.allocation &&
+    Object.keys(request.allocation).filter((repo) => request.allocation![repo] > 0);
   const { output, sources } = await askPostModel(engine, request, instruction, topic?.angle || request.focus || request.mode,
-    answer, topic ? [topic.repository] : undefined);
+    answer, repositories);
   const parsed = output as (Draft & { sourceIds?: number[]; insufficient?: boolean }) | null;
   if (parsed?.insufficient === true) throw new InsufficientSources(0);
   if (!parsed || typeof parsed.title !== 'string' || typeof parsed.body !== 'string' ||

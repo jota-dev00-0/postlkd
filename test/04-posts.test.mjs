@@ -33,6 +33,9 @@ test('04-posts AC 04 rejeita temas repetidos ou de origem ausente', async () => 
   await assert.rejects(planTopics(engine(async () => ({ topics: [{ ...topic, repository: 'org/c' }] })), request), /fonte válida/);
   const plan = await planTopics(engine(async () => ({ topics: [topic, { ...topic, title: 'Gerar relatório', angle: 'formato do relatório' }] })), request);
   assert.deepEqual(plan.topics.map(({ title }) => title), ['Validar entrada', 'Gerar relatório']);
+  const alternateAngle = { ...topic, angle: 'como mostrar um erro de validação' };
+  assert.deepEqual((await planTopics(engine(async () => ({ topics: [topic, alternateAngle] })), request))
+    .topics.map(({ angle }) => angle), [topic.angle, alternateAngle.angle]);
 });
 
 test('04-posts AC 05 recebe alocação explícita ou automática por repositório', async () => {
@@ -213,4 +216,25 @@ test('04-posts AC 19 salva prompt visual via geração textual sem credencial de
   const result = await createBatch(service, { ...request, quantity: 1 }, [docA], async () => false);
   const saved = await readFile(join(service.root, result.id, 'content', 'post-01.md'), 'utf8');
   assert.ok(saved.includes('## Prompt de imagem\n\n' + response.imagePrompt));
+});
+
+test('04-posts AC 03 em combinação exige ao menos duas modalidades em vários posts', async () => {
+  const selection = { ...request, mode: 'combinação' };
+  const second = { ...topic, title: 'Relatório' };
+  await assert.rejects(planTopics(engine(async () => ({ topics: [topic, second] })), selection), /apresentação e conteúdo educativo/);
+  const mixed = await planTopics(engine(async () => ({ topics: [topic, { ...second, mode: 'apresentação' }] })), selection);
+  assert.deepEqual(mixed.topics.map((item) => item.mode), ['educativo', 'apresentação']);
+});
+
+test('04-posts AC 05 avulso com distribuição manual usa só o repositório designado', async (t) => {
+  const service = await batchServices(t, async (prompt) => {
+    assert.doesNotMatch(prompt, /A valida uma entrada/);
+    assert.match(prompt, /calendários semanais/);
+    return { ...response, body: 'B transforma rascunhos em calendários semanais.' };
+  });
+  const result = await createBatch(service, { ...request, quantity: 1, allocation: { 'org/a': 0, 'org/b': 1 } },
+    [docA, docB], async () => false);
+  const saved = await readFile(join(service.root, result.id, 'content', 'post-01.md'), 'utf8');
+  assert.match(saved, /org\/b\/blob\/r1\/README\.md/);
+  assert.doesNotMatch(saved, /org\/a\/blob/);
 });

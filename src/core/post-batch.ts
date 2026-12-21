@@ -49,6 +49,7 @@ export async function createBatch(
   services.signal?.throwIfAborted();
   if (request.quantity === 1) {
     // A valid single post uses just one completion, including topic selection.
+    services.report('Gerando ' + postId(1));
     const draft = await draftPost({ ...engine, onContext: (context) => calls.push({ ...context, stage: postId(1) }) }, request, null);
     services.signal?.throwIfAborted();
     const id = await reserveBatch(services.root, services.date);
