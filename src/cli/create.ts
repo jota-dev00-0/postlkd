@@ -1,0 +1,132 @@
+import { defaults, readPreferences, savePreferences, type Preferences } from '../config/preferences.js';
+import { createBatch, resumeBatch, type BatchResult } from '../core/post-batch.js';
+import { InsufficientSources } from '../core/post-draft.js';
+import { assertRequest, DEFAULT_HASHTAGS, DEFAULT_QUANTITY, modes, type PostRequest } from '../core/post-planner.js';
+import { groqNotice, groqPostModel } from '../core/llm/post-provider.js';
+import { redactSecrets } from '../core/post-context.js';
+import { discoverDocuments, discoveryDefaults } from '../github/documents.js';
+import { repositoryName } from '../github/repositories.js';
+import { outputRoot } from '../storage/batch-paths.js';
+import { heading, type Terminal } from './menu.js';
+
+class Cancelled extends Error {}
+
+async function input(terminal: Terminal, prompt: string, fallback = '') {
+  const answer = (await terminal.ask(prompt + (fallback ? ' [' + fallback + ']' : '') + ': ')).trim();
+  if (answer === ':sair') throw new Cancelled('Operação cancelada.');
+  return answer || fallback;
+}
+
+async function authorPreferences(terminal: Terminal, preferences: Preferences): Promise<Preferences> {
+  const language = await input(terminal, 'Idioma', preferences.language);
+  const audience = await input(terminal, 'Público', preferences.audience);
+  const tone = await input(terminal, 'Tom', preferences.tone);
+  const length = await input(terminal, 'Tamanho (curto, médio ou longo)', preferences.length);
+  if (length !== 'curto' && length !== 'médio' && length !== 'longo') throw new Error('Tamanho inválido.');
+  return { ...preferences, language, audience, tone, length };
+}
+
+export async function configure(terminal: Terminal): Promise<void> {
+  heading(terminal, 'Configurações');
+  const previous = await readPreferences();
+  const preferences = await authorPreferences(terminal, previous);
+  terminal.write('Provedor: Groq Free · openai/gpt-oss-20b');
+  const enabled = await input(terminal, 'Habilitar conta no plano gratuito da Groq? (s/N)', previous.groqFree ? 's' : 'n');
+  await savePreferences({ ...preferences, groqFree: enabled.toLowerCase() === 's' });
+  terminal.write('Preferências salvas. Modo de imagem: somente prompt.');
+}
+
+function positiveSetting(key: string, fallback?: number): number | undefined {
+  const raw = process.env[key];
+  return raw === undefined || raw === '' ? fallback : Number(raw);
+}
+
+async function consent(terminal: Terminal): Promise<boolean> {
+  terminal.write(groqNotice);
+  return (await input(terminal, 'Você usa uma conta Groq Free e autoriza o envio? (s/N)')).toLowerCase() === 's';
+}
+
+export function showBatchResult(terminal: Terminal, result: BatchResult): void {
+  terminal.write('Lote ' + result.id + ' · ' + result.completed.length + ' post(s) salvo(s).');
+  if (result.reason) terminal.write(result.reason);
+  if (result.pending.length) terminal.write('Pendentes: ' + result.pending.join(', ') + '. Use Gerenciar conteúdos para retomar.');
+  terminal.write('Abra o histórico para copiar o prompt visual ou editar o arquivo Markdown.');
+}
+
+export async function createFromTerminal(
+  terminal: Terminal,
+  signal?: AbortSignal,
+  dependencies = { readPreferences, discoverDocuments, createBatch, groqPostModel, outputRoot },
+): Promise<void> {
+  let stage = 'Configuração';
+  try {
+    heading(terminal, 'Criar posts');
+    terminal.write('Digite :sair em qualquer pergunta para cancelar.');
+    const saved = await dependencies.readPreferences();
+    const raw = await input(terminal, 'Repositórios públicos (URL ou owner/repo, separados por espaço)');
+    if (!raw) return;
+    const repositories = [...new Set(raw.split(/[\s,]+/).map(repositoryName))];
+    const quantity = Number(await input(terminal, 'Quantidade de posts', String(DEFAULT_QUANTITY)));
+    const selection = await input(terminal, 'Tipo (1 apresentação, 2 educativo, 3 combinação)', '3');
+    const mode = /^[1-3]$/.test(selection) ? modes[Number(selection) - 1] : undefined;
+    if (!mode) throw new Error('Escolha um tipo de 1 a 3.');
+    const { language, audience, tone, length } = await authorPreferences(terminal, saved ?? defaults);
+    const focus = await input(terminal, 'Foco');
+    let allocation: PostRequest['allocation'];
+    if (repositories.length > 1 && quantity > 1 &&
+        (await input(terminal, 'Deseja distribuir a quantidade por repositório? (s/N)')).toLowerCase() === 's') {
+      allocation = {};
+      for (const repository of repositories) allocation[repository] = Number(await input(terminal, 'Posts de ' + repository, '0'));
+    }
+    const hashtagMax = Number(await input(terminal, 'Máximo de hashtags', String(DEFAULT_HASHTAGS)));
+    const request: PostRequest = {
+      quantity, mode, focus, notes: '', preferences: { language, audience, tone, length }, allocation, hashtagMax,
+      tokenCap: positiveSetting('POSTLKD_TOKEN_CAP'),
+    };
+    assertRequest(request);
+    terminal.write('Fontes: ' + repositories.join(', '));
+    terminal.write(quantity + ' post(s) · ' + mode + ' · ' + language + ' · ' + length);
+    terminal.write('Groq Free · imagem: somente prompt');
+    if (!await consent(terminal)) throw new Cancelled('Operação cancelada.');
+
+    stage = 'Descoberta';
+    signal?.throwIfAborted();
+    terminal.write('Buscando Markdown público...');
+    const docs = await dependencies.discoverDocuments(repositories, {
+      ...discoveryDefaults,
+      maxFiles: positiveSetting('POSTLKD_MAX_FILES', discoveryDefaults.maxFiles)!,
+      maxBytes: positiveSetting('POSTLKD_MAX_FILE_BYTES', discoveryDefaults.maxBytes)!,
+    }, terminal.write);
+    const services = { root: dependencies.outputRoot(), signal, report: terminal.write,
+      model: dependencies.groqPostModel({ free: true, consent: true }) };
+    stage = 'Geração';
+    for (;;) {
+      let result;
+      try {
+        result = await dependencies.createBatch(services, request, docs, async (available) => {
+          terminal.write('As fontes sustentam ' + available + ' de ' + request.quantity + ' pautas.');
+          return (await input(terminal, 'Gerar apenas essas pautas? (s/N)')).toLowerCase() === 's';
+        });
+      } catch (error) {
+        if (!(error instanceof InsufficientSources)) throw error;
+        terminal.write(error.message);
+      }
+      if (result) {
+        showBatchResult(terminal, result);
+        return;
+      }
+      const notes = await input(terminal, 'Forneça informações adicionais ou pressione Enter para voltar');
+      if (!notes) return;
+      request.notes = notes;
+    }
+  } catch (error) {
+    if (error instanceof Cancelled || signal?.aborted) terminal.write('Operação cancelada.');
+    else terminal.write(stage + ': ' + redactSecrets(error instanceof Error ? error.message : 'falha inesperada.'));
+  }
+}
+
+export async function resumeFromTerminal(terminal: Terminal, root: string, id: string, signal?: AbortSignal): Promise<void> {
+  if (!await consent(terminal)) return;
+  const result = await resumeBatch({ root, signal, report: terminal.write, model: groqPostModel({ free: true, consent: true }) }, id);
+  showBatchResult(terminal, result);
+}

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaults, readPreferences, savePreferences } from '../dist/config/preferences.js';
 import { menuItems, runMenu } from '../dist/cli/menu.js';
+import { createFromTerminal } from '../dist/cli/create.js';
+import { createBatch } from '../dist/core/post-batch.js';
 
 test('01-cli binário Postlkd no pacote e lockfile', async () => {
   const metadata = await Promise.all(['package.json', 'package-lock.json']
@@ -48,4 +50,84 @@ test('01-cli AC 08 o menu funciona sem cor, com opções curtas', async () => {
   assert.doesNotMatch(output, /\x1b|┌/);
   assert.ok(output.split('\n').every((line) => line.length <= 30));
   assert.deepEqual(visited, ['Configurações']);
+});
+
+const form = ['org/a', '1', '2', 'en', 'devs', 'casual', 'curto', 'TypeScript', '4', 's'];
+const doc = { repository: 'org/a', revision: 'abc', path: 'README.md', text: 'CLI writes Markdown.' };
+const completion = { title: 'A CLI', body: 'A CLI writes Markdown.', imagePrompt: 'A CLI', hashtags: ['#CLI'], sourceIds: [1] };
+const formTerminal = (answers) => {
+  const lines = [], prompts = [];
+  return { lines, prompts, decorations: false,
+    ask: async (prompt) => { prompts.push(prompt); return answers.shift() ?? ''; },
+    write: (line) => lines.push(line) };
+};
+const dependencies = (root) => ({
+  readPreferences: async () => defaults,
+  discoverDocuments: async () => [doc],
+  createBatch,
+  groqPostModel: () => async () => completion,
+  outputRoot: () => root,
+});
+
+test('01-cli AC 03 assistente revisa entradas efetivas e modo visual', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cli = formTerminal([...form]);
+  const deps = dependencies(root);
+  let observed;
+  await createFromTerminal(cli, undefined, { ...deps, createBatch: async (services, options, ...rest) => {
+    observed = options;
+    return createBatch(services, options, ...rest);
+  } });
+  assert.deepEqual(observed.preferences, { language: 'en', audience: 'devs', tone: 'casual', length: 'curto' });
+  assert.equal(observed.focus, 'TypeScript');
+  assert.equal(observed.hashtagMax, 4);
+  assert.match(cli.lines.join('\n'), /Fontes: org\/a\n1 post\(s\) · educativo · en · curto\nGroq Free · imagem: somente prompt/);
+});
+
+test('01-cli AC 05 cancelamento no assistente interrompe antes de buscar ou gerar', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'existente.md');
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(path, 'conteúdo salvo');
+  const cli = formTerminal(['org/a', ':sair']);
+  await createFromTerminal(cli, undefined, { ...dependencies(root), discoverDocuments: async () => assert.fail('não deve buscar') });
+  assert.match(cli.lines.join('\n'), /Operação cancelada/);
+  assert.equal(await readFile(path, 'utf8'), 'conteúdo salvo');
+});
+
+test('01-cli AC 06 progresso indica descoberta, direct e salvamento', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cli = formTerminal([...form]);
+  await createFromTerminal(cli, undefined, dependencies(root));
+  assert.match(cli.lines.join('\n'), /Buscando Markdown público\.\.\.\nContexto: direct\nSalvo:/);
+});
+
+test('01-cli AC 09 diagnóstico identifica etapa e redige token', async () => {
+  const cli = formTerminal([...form]);
+  await createFromTerminal(cli, undefined, { ...dependencies('/unused'),
+    discoverDocuments: async () => { throw new Error('cota GitHub, token=segredo123'); } });
+  assert.match(cli.lines.join('\n'), /Descoberta: cota GitHub/);
+  assert.doesNotMatch(cli.lines.join('\n'), /segredo123/);
+});
+
+test('01-cli AC 10 porta de descoberta e modelo são substituíveis separadamente', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cli = formTerminal([...form]);
+  let received = false;
+  await createFromTerminal(cli, undefined, { ...dependencies(root),
+    discoverDocuments: async (ids) => {
+      assert.deepEqual(ids, ['org/a']);
+      return [{ ...doc, text: 'Texto simulado específico' }];
+    },
+    groqPostModel: () => async (prompt) => {
+      received = prompt.includes('Texto simulado específico');
+      return completion;
+    },
+  });
+  assert.ok(received);
+  assert.match(cli.lines.join('\n'), /1 post\(s\) salvo\(s\)/);
 });
