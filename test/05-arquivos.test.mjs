@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { batchPath, reserveBatch, listBatches } from '../dist/storage/batch-paths.js';
 import { listPosts, readPost, writePost } from '../dist/storage/post-files.js';
+import { loadManifest, saveManifest, withBatch } from '../dist/storage/batch-manifest.js';
 
 async function output(t) {
   const path = await mkdtemp(join(tmpdir(), 'postlkd-output-'));
@@ -66,4 +67,19 @@ test('05-arquivos AC 15 reabrir lê a edição atual do Markdown', async (t) => 
   await writeFile(join(root, batch, 'content', 'post-01.md'), 'Editado externamente.');
   assert.deepEqual(await listPosts(root, batch), ['post-01']);
   assert.equal(await readPost(root, batch, 'post-01'), 'Editado externamente.');
+});
+
+test('05-arquivos AC 12 plano incompleto distingue itens gravados de pendentes após interrupção', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await saveManifest(root, batch, { version: 1, options: {}, items: [
+    { id: 'post-01', status: 'pending', payload: {} }, { id: 'post-02', status: 'pending', payload: {} },
+  ] });
+  await assert.rejects(withBatch(root, batch, async () => {
+    await writePost(root, batch, 'post-01', draft);
+    throw new Error('interrompido antes de atualizar o plano');
+  }), /interrompido/);
+  const plan = await withBatch(root, batch, () => loadManifest(root, batch));
+  assert.deepEqual(plan.items.map((item) => item.status), ['completed', 'pending']);
+  assert.match(await readPost(root, batch, 'post-01'), /Texto do autor/);
 });
