@@ -8,6 +8,7 @@ import { createBatch } from '../dist/core/post-batch.js';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { showBatchResult } from '../dist/cli/create.js';
 
 test('03-contexto AC 01 desconta instruções, preferências, resposta e delimitadores', () => {
   assert.deepEqual(contextBudget({ instruction: 'ABC', answer: 50, cap: 200, providerCap: 120, modelWindow: 110 }),
@@ -157,4 +158,43 @@ test('03-contexto AC 11 documento de configuração redigido chega ao provedor s
     return '{}';
   });
   await askPostModel({ model, context, report: () => {} }, request, 'Instrução', 'busca', 512);
+});
+
+test('03-contexto AC 03 AC 05 AC 09 recupera plano e pautas separadamente e preserva o lote se a busca falhar', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-rag-failure-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const a = { ...doc, text: 'A'.repeat(2300) };
+  const b = { ...a, repository: 'org/b', text: 'B'.repeat(2300) };
+  const snippetA = { ...a, text: 'A valida entrada', chunk: 2 };
+  const snippetB = { ...b, text: 'B valida saída', chunk: 3 };
+  const calls = [], messages = [], prompts = [];
+  const context = prepareContext([a, b], async () => async (query, matches) => {
+    calls.push(query);
+    if (query === 'Segunda pauta') throw new Error('endpoint Chroma indisponível');
+    return [snippetA, snippetB].filter(matches);
+  });
+  const result = await createBatch({
+    root, context, report: (line) => messages.push(line),
+    model: async (prompt, maxTokens) => {
+      prompts.push(prompt);
+      assert.ok(Buffer.byteLength(prompt) + maxTokens + 32 <= request.tokenCap);
+      if (prompts.length === 1) return { topics: [
+        { title: 'A', mode: 'educativo', angle: 'Primeira pauta', repository: 'org/a' },
+        { title: 'B', mode: 'educativo', angle: 'Segunda pauta', repository: 'org/b' },
+      ] };
+      assert.match(prompt, /A valida entrada/);
+      assert.doesNotMatch(prompt, /B valida saída/);
+      return { title: 'A', body: 'A valida entrada.', imagePrompt: 'Entrada', hashtags: ['#CLI'], sourceIds: [1],
+        evidence: [{ sourceId: 1, quote: 'A valida entrada' }] };
+    },
+  }, request, [a, b], async () => false);
+  showBatchResult({ write: (line) => messages.push(line), decorations: false }, result);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.slice(1), ['Primeira pauta', 'Segunda pauta']);
+  assert.equal(prompts.length, 2);
+  assert.equal(messages.filter((line) => line === 'Contexto: rag').length, 3);
+  assert.match(messages.join('\n'), /post-02: Chroma indisponível.*\nPendentes: post-02/);
+  const saved = await readFile(join(root, result.id, 'content', 'post-01.md'), 'utf8');
+  assert.match(saved, /org\/a\/blob\/rev\/README\.md\) · trecho 2/);
+  assert.doesNotMatch(saved, /org\/b/);
 });

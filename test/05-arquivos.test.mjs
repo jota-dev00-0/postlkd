@@ -239,3 +239,38 @@ test('05-arquivos AC 06 AC 08 AC 15 terminal mostra a prévia atual e respeita o
   assert.ok(wholeBatch.lines.includes('- ' + batch));
   assert.equal(await readPost(root, batch, 'post-01'), 'Texto editado.');
 });
+
+test('05-arquivos AC 05 AC 12 AC 15 histórico mostra lotes, texto atual e itens pendentes', async (t) => {
+  const root = await output(t);
+  const older = await reserveBatch(root, new Date(2026, 10, 19));
+  const recent = await reserveBatch(root, new Date(2026, 11, 21));
+  await writePost(root, older, 'post-01', { ...draft, body: 'Conteúdo anterior.' });
+  await writePost(root, recent, 'post-01', draft);
+  await writePost(root, recent, 'post-02', draft);
+  await saveManifest(root, recent, { version: 1, options: {}, items: [
+    { id: 'post-01', status: 'completed', payload: {} }, { id: 'post-02', status: 'completed', payload: {} },
+    { id: 'post-03', status: 'pending', payload: {} },
+  ] });
+  await writeFile(join(root, recent, 'content', 'post-02.md'), 'Revisão manual recente.');
+  const cli = terminal(['1', 'post-02']);
+  await showHistory(cli, root, false, async () => assert.fail('não solicitou nova geração'));
+  const transcript = cli.lines.join('\n');
+  assert.ok(transcript.includes('1. ' + recent));
+  assert.ok(transcript.includes('2. ' + older));
+  assert.match(transcript, /- post-01\n- post-02\nPendentes: post-03/);
+  assert.match(transcript, /Revisão manual recente/);
+  assert.doesNotMatch(transcript, /Conteúdo anterior/);
+});
+
+test('05-arquivos AC 13 exclusões recusam alvo fora da raiz pela função pública', async (t) => {
+  const root = await output(t), outside = await output(t);
+  const batch = await reserveBatch(root);
+  const filename = join(outside, 'post-01.md');
+  await writeFile(filename, 'preservar');
+  await symlink(filename, join(root, batch, 'content', 'post-01.md'));
+  await symlink(outside, join(root, 'post-2026-W52-90'));
+  const never = async () => assert.fail('alvo inválido não deve chegar à confirmação');
+  await assert.rejects(deletePosts(root, batch, ['post-01'], never), /caminho de arquivo inválido/);
+  await assert.rejects(deleteBatch(root, 'post-2026-W52-90', never), /fora da raiz/);
+  assert.equal(await readFile(filename, 'utf8'), 'preservar');
+});
