@@ -8,6 +8,7 @@ import { defaults, readPreferences, savePreferences } from '../dist/config/prefe
 import { menuItems, runMenu } from '../dist/cli/menu.js';
 import { createFromTerminal } from '../dist/cli/create.js';
 import { createBatch } from '../dist/core/post-batch.js';
+import { program } from '../dist/index.js';
 
 test('01-cli binário Postlkd no pacote e lockfile', async () => {
   const metadata = await Promise.all(['package.json', 'package-lock.json']
@@ -130,4 +131,35 @@ test('01-cli AC 10 porta de descoberta e modelo são substituíveis separadament
   });
   assert.ok(received);
   assert.match(cli.lines.join('\n'), /1 post\(s\) salvo\(s\)/);
+});
+
+async function invokeCommand(args) {
+  const lines = [];
+  const write = (line) => lines.push(line);
+  for (const command of [program, ...program.commands]) {
+    command.exitOverride().configureOutput({ writeOut: write, writeErr: write });
+  }
+  try {
+    await program.parseAsync(args, { from: 'user' });
+  } catch (error) {
+    assert.equal(error.code, 'commander.helpDisplayed');
+  }
+  return lines.join('');
+}
+
+test('01-cli AC 02 ajuda do binário contém comandos, exemplos e configuração Groq', async () => {
+  const help = await invokeCommand(['--help']);
+  assert.match(help, /Usage: postlkd/);
+  for (const word of ['criar', 'historico', 'gerenciar', 'configurar', 'GROQ_API_KEY', 'Exemplos']) {
+    assert.ok(help.includes(word), word);
+  }
+});
+
+test('01-cli AC 11 encaminha readme, ask e providers no binário', async (t) => {
+  assert.match(await invokeCommand(['readme', '--help']), /Usage: postlkd readme/);
+  assert.match(await invokeCommand(['ask', '--help']), /Usage: postlkd ask/);
+  const printed = [];
+  t.mock.method(console, 'log', (line) => printed.push(line));
+  await invokeCommand(['providers']);
+  assert.match(printed.join('\n'), /openai\/gpt-oss-20b/);
 });

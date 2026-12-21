@@ -10,7 +10,8 @@
     "dev": "tsx src/index.ts",
     "chat": "tsx src/index.ts ask",
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test --experimental-test-isolation=none --test-reporter=tap test/*.test.mjs"
   },
   "keywords": [],
   "type": "module",

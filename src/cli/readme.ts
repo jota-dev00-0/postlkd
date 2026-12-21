@@ -1,28 +1,23 @@
 import { Command } from 'commander';
-import { processContent } from '../github/processContent.js';
+import { publicRepository } from '../github/repositories.js';
 
 export const readmeCommand = new Command('readme')
   .description('Fetch a GitHub repository README and index it into the vector store')
   .argument('<owner>', 'repository owner')
   .argument('<repo>', 'repository name')
-  .action((owner: string, repo: string) => {
-    processContent(owner, repo)
-      .then((chunks) => {
-        console.log(`Processed ${chunks.length} chunks from ${owner}/${repo}:`);
-        chunks.forEach((chunk, index) => {
-          console.log(`Chunk ${index + 1}:`, chunk.text);
-        });
-      })
-      .catch((error) => {
-        console.error('Error processing content:', error);
-      });
+  .action(async (owner: string, repo: string) => {
+    await publicRepository(owner + '/' + repo);
+    const { processContent } = await import('../github/processContent.js');
+    const chunks = await processContent(owner, repo);
+    console.log(`Processed ${chunks.length} chunks from ${owner}/${repo}:`);
+    chunks.forEach((chunk, index) => console.log(`Chunk ${index + 1}:`, chunk.text));
   })
   .showHelpAfterError('Use --help for more information.')
   .addHelpText(
     'after',
     `
         Examples:
-            $ ghdoc readme octocat Hello-World
-            $ ghdoc readme nodejs node
+            $ postlkd readme octocat Hello-World
+            $ postlkd readme nodejs node
         `,
   );

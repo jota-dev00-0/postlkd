@@ -14,8 +14,7 @@ async function getReadme(owner: string, repo: string): Promise<Readme> {
 
     return { documentation };
   } catch (error) {
-    console.error(`Error fetching README for ${owner}/${repo}:`, error);
-    throw error;
+    throw new Error(`Falha ao buscar o README de ${owner}/${repo}.`, { cause: error });
   }
 }
 

@@ -7,9 +7,9 @@ import type { SourceDocument } from '../github/documents.js';
 
 // Cria e retorna uma instância da loja de vetores Chroma
 // usando os embeddings e a configuração especificada
-export function getVectorStore(): Chroma {
+export function getVectorStore(collectionName = config.collectionName): Chroma {
   return new Chroma(embeddings, {
-    collectionName: config.collectionName,
+    collectionName,
     url: config.chromaUrl,
   });
 }
@@ -20,7 +20,7 @@ export interface RetrievedSource extends SourceDocument {
 
 export async function indexSelectedSources(
   documents: readonly SourceDocument[],
-  store: Pick<Chroma, 'addDocuments' | 'similaritySearch'> = getVectorStore(),
+  store: Pick<Chroma, 'addDocuments' | 'similaritySearch'> = getVectorStore(config.collectionName + '-posts'),
 ) {
   const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 500, chunkOverlap: 75 });
   const chunks = new Map<string, { pageContent: string; metadata: { sourceKey: string } }>();
