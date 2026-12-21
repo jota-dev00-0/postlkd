@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { batchPath } from './batch-paths.js';
 import { listPosts } from './post-files.js';
@@ -43,16 +43,23 @@ export async function loadManifest<T, U>(root: string, batch: string): Promise<B
 }
 
 export async function withBatch<T>(root: string, batch: string, action: () => Promise<T>): Promise<T> {
-  const path = join(await batchPath(root, batch), '.working');
+  const directory = await batchPath(root, batch);
+  const name = '.working-' + process.pid + '-' + randomUUID();
+  const path = join(directory, name);
+  await writeFile(path, '', { flag: 'wx', mode: 0o600 });
   try {
-    await writeFile(path, String(process.pid), { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error('Este lote está em processamento. Aguarde ou remova a trava .working se o processo anterior encerrou abruptamente.');
+    for (const entry of await readdir(directory)) {
+      if (entry === name) continue;
+      const owner = /^\.working-(\d+)-[a-f\d-]+$/.exec(entry);
+      if (!owner) continue;
+      try {
+        process.kill(Number(owner[1]), 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') continue;
+        if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      }
+      throw new Error('Este lote está em processamento. Aguarde a operação atual.');
     }
-    throw error;
-  }
-  try {
     return await action();
   } finally {
     await rm(path, { force: true });

@@ -40,7 +40,10 @@ export async function showHistory(
   const selection = (await terminal.ask('Ação ou Enter para voltar: ')).trim();
   const confirm = async (targets: readonly string[]) => {
     terminal.write('Itens selecionados para exclusão:');
-    for (const target of targets) terminal.write('- ' + target);
+    for (const target of targets) {
+      terminal.write('- ' + target);
+      if (target.endsWith('.md')) terminal.write(await readPost(root, batch, target.slice(0, -3)));
+    }
     return (await terminal.ask('Digite SIM para confirmar: ')).trim() === 'SIM';
   };
   if (selection === '1') {

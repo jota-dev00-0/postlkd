@@ -199,3 +199,42 @@ test('05-arquivos AC 16 gestão retoma só os itens pendentes no lote original',
   assert.deepEqual(await listPosts(root, partial.id), ['post-01', 'post-02']);
   assert.equal(await readFile(edited, 'utf8'), 'Versão manual.');
 });
+
+test('05-arquivos AC 07 não marca uma pauta sem arquivo como removida', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await saveManifest(root, batch, { version: 1, options: {}, items: [
+    { id: 'post-01', status: 'completed', payload: {} }, { id: 'post-02', status: 'pending', payload: {} },
+  ] });
+  await assert.rejects(deletePosts(root, batch, ['post-01', 'post-02'], async () => assert.fail('alvo ausente na prévia')),
+    /posts com arquivos/);
+  assert.deepEqual((await loadManifest(root, batch)).items.map((item) => item.status), ['completed', 'pending']);
+  assert.match(await readPost(root, batch, 'post-01'), /Título/);
+});
+
+test('05-arquivos AC 16 trava deixada por processo encerrado não bloqueia retomada', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  const dir = await batchPath(root, batch);
+  await writeFile(join(dir, '.working-2147483647-dead'), '');
+  assert.equal(await withBatch(root, batch, async () => {
+    await assert.rejects(withBatch(root, batch, async () => assert.fail('concorreu com processo ativo')), /em processamento/);
+    return 'retomado';
+  }), 'retomado');
+});
+
+test('05-arquivos AC 06 AC 08 AC 15 terminal mostra a prévia atual e respeita o cancelamento', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await writeFile(join(root, batch, 'content', 'post-01.md'), 'Texto editado.');
+  await writeFile(join(root, batch, 'content', 'post-01.png'), 'imagem');
+  const posts = terminal(['1', '1', 'post-01', 'NÃO']);
+  await showHistory(posts, root, true, async () => assert.fail('não solicitou retomada'));
+  assert.match(posts.lines.join('\n'), /post-01\.md\nTexto editado\.\n- post-01\.png/);
+  const wholeBatch = terminal(['1', '2', 'NÃO']);
+  await showHistory(wholeBatch, root, true, async () => assert.fail('não solicitou retomada'));
+  assert.ok(wholeBatch.lines.includes('- ' + batch));
+  assert.equal(await readPost(root, batch, 'post-01'), 'Texto editado.');
+});

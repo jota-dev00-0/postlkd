@@ -17,6 +17,8 @@ export async function deletePosts(root: string, batch: string, ids: readonly str
     if (!targets.length) throw new Error('Nenhum arquivo corresponde à seleção.');
     if (!targets.every((entry) => entry.isFile())) throw new Error('A seleção contém um caminho de arquivo inválido.');
     const names = targets.map((entry) => entry.name).sort();
+    const visible = new Set(names.map((name) => name.slice(0, name.lastIndexOf('.'))));
+    if (!ids.every((id) => visible.has(id))) throw new Error('Selecione somente posts com arquivos no lote.');
     if (!await confirm(names)) return false;
 
     const plan = await loadManifest(root, batch).catch((error: NodeJS.ErrnoException) => {
@@ -24,7 +26,7 @@ export async function deletePosts(root: string, batch: string, ids: readonly str
       throw error;
     });
     if (plan) {
-      for (const item of plan.items) if (ids.includes(item.id)) item.status = 'removed';
+      for (const item of plan.items) if (visible.has(item.id)) item.status = 'removed';
       await saveManifest(root, batch, plan);
     }
     if (await contentPath(root, batch) !== content) throw new Error('A pasta de conteúdo mudou.');
