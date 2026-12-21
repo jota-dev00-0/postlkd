@@ -35,13 +35,14 @@ export function prepareContext(
     repositories?: readonly string[];
     report?: (line: string) => void;
     estimate?: (text: string) => number;
+    forceRag?: boolean;
   }): Promise<{ strategy: Strategy; context: string; sources: PostSource[] }> => {
     const { available, query, repositories, report = () => {}, estimate = estimateTokens } = options;
     const inScope = (doc: PostSource) => !repositories || repositories.includes(doc.repository);
     const candidates = documents.filter(inScope);
     if (!candidates.length) throw new Error('A pauta não tem fontes elegíveis.');
     const direct = candidates.map(render).join('');
-    if (estimate(direct) <= available) {
+    if (!options.forceRag && estimate(direct) <= available) {
       report('Contexto: direct');
       return { strategy: 'direct', context: direct, sources: candidates.map(({ text: _text, ...source }) => source) };
     }
