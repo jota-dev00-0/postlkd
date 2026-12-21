@@ -7,6 +7,8 @@ import { batchPath, reserveBatch, listBatches } from '../dist/storage/batch-path
 import { listPosts, readPost, writePost } from '../dist/storage/post-files.js';
 import { loadManifest, saveManifest, withBatch } from '../dist/storage/batch-manifest.js';
 import { deleteBatch, deletePosts } from '../dist/storage/delete-content.js';
+import { showHistory } from '../dist/cli/history.js';
+import { createBatch, resumeBatch } from '../dist/core/post-batch.js';
 
 async function output(t) {
   const path = await mkdtemp(join(tmpdir(), 'postlkd-output-'));
@@ -145,4 +147,55 @@ test('05-arquivos AC 11 remoção grava estado interno removed sem status editor
   await deletePosts(root, batch, ['post-01'], async () => true);
   const manifest = await loadManifest(root, batch);
   assert.deepEqual(manifest.items, [{ id: 'post-01', status: 'removed', payload: {} }]);
+});
+
+const terminal = (answers) => {
+  const lines = [];
+  return {
+    lines, decorations: false,
+    ask: async (question) => { lines.push(question); return answers.shift() ?? ''; },
+    write: (line) => lines.push(line),
+  };
+};
+
+test('05-arquivos AC 05 histórico lista lotes, abre lote e exibe o Markdown', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  const cli = terminal(['1', 'post-01']);
+  await showHistory(cli, root, false, async () => assert.fail('histórico não deve gerar'));
+  assert.match(cli.lines.join('\n'), new RegExp('1\\. ' + batch + '\\n'));
+  assert.match(cli.lines.join('\n'), /- post-01/);
+  assert.match(cli.lines.join('\n'), /Texto do autor/);
+});
+
+test('05-arquivos AC 16 gestão retoma só os itens pendentes no lote original', async (t) => {
+  const root = await output(t);
+  const doc = { repository: 'org/a', revision: 'r1', path: 'README.md', text: 'CLI lê entradas e produz Markdown' };
+  const request = { quantity: 2, mode: 'educativo', notes: '', focus: '', hashtagMax: 5,
+    preferences: { language: 'pt-BR', audience: 'dev', tone: 'direto', length: 'curto' } };
+  const topics = ['Leitura', 'Escrita'].map((title) => ({ title, angle: title, mode: 'educativo', repository: 'org/a' }));
+  const response = { title: 'Relatório', body: 'Gera Markdown', imagePrompt: 'Markdown', hashtags: [], sourceIds: [1] };
+  const services = { root, date: new Date(2026, 11, 21), report: () => {} };
+  let calls = 0;
+  const partial = await createBatch({ ...services, model: async () => [{ topics }, response, null][calls++] },
+    request, [doc], async () => false);
+  const edited = join(root, partial.id, 'content', 'post-01.md');
+  await writeFile(edited, 'Versão manual.');
+  calls = 0;
+  const cli = terminal(['1', '3']);
+  await showHistory(cli, root, true, async (id) => {
+    assert.equal(id, partial.id);
+    const result = await resumeBatch({ ...services, model: async (prompt) => {
+      calls++;
+      assert.match(prompt, /"title":"Escrita"/);
+      return response;
+    } }, id);
+    assert.deepEqual(result.pending, []);
+  });
+  assert.match(cli.lines.join('\n'), /Pendentes: post-02/);
+  assert.equal(calls, 1);
+  assert.deepEqual(await listBatches(root), [partial.id]);
+  assert.deepEqual(await listPosts(root, partial.id), ['post-01', 'post-02']);
+  assert.equal(await readFile(edited, 'utf8'), 'Versão manual.');
 });
