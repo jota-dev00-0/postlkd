@@ -3,7 +3,7 @@
 **Status**: Approved
 **Approved**: 2026-12-21 - user: "aprovo a execucao, porem commit ao final de cada task, agora execute"
 **Build**: `npm run build; npm run typecheck`
-**Run behavior**: `node --test --test-reporter=tap test/02-fontes.test.mjs`
+**Run behavior**: `node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs`
 
 ## Test Coverage Matrix
 
@@ -11,15 +11,15 @@ O manifesto atual fornece build e checagem de tipos. Proposta para aprovação: 
 
 | Camada | Tipo | Cobertura | Arquivo | Comando |
 | --- | --- | --- | --- | --- |
-| Domínio e adaptadores | Unitário e integração | Um cenário por critério, incluindo limites e falhas | `test/02-fontes.test.mjs` | `node --test --test-reporter=tap test/02-fontes.test.mjs` |
-| CLI e persistência | Integração | Fluxo do usuário, cancelamento e estado real em diretório temporário | `test/02-fontes.test.mjs` | `node --test --test-reporter=tap test/02-fontes.test.mjs` |
+| Domínio e adaptadores | Unitário e integração | Um cenário por critério, incluindo limites e falhas | `test/02-fontes.test.mjs` | `node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs` |
+| CLI e persistência | Integração | Fluxo do usuário, cancelamento e estado real em diretório temporário | `test/02-fontes.test.mjs` | `node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs` |
 
 ## Gate Check Commands
 
 | Gate | Comando |
 | --- | --- |
 | Build | `npm run build && npm run typecheck` |
-| Tarefa | `npm run build && npm run typecheck && node --test --test-reporter=tap test/02-fontes.test.mjs` |
+| Tarefa | `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs` |
 
 ## Execution Plan
 
@@ -44,7 +44,7 @@ T1 → T2 → T3
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/02-fontes.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs`
 
 ### T2: Descobrir Markdown e preservar origem
 
@@ -59,7 +59,7 @@ T1 → T2 → T3
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/02-fontes.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs`
 
 ### T3: Indexar revisões com identidade estável
 
@@ -74,7 +74,7 @@ T1 → T2 → T3
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/02-fontes.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/02-fontes.test.mjs`
 
 ## Checks
 

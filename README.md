@@ -1,4 +1,25 @@
-# DocGoDoc
+# Postlkd
+
+CLI para criar rascunhos de LinkedIn a partir de Markdown de repositórios GitHub públicos. Cada post tem texto, hashtags, prompt copiável de imagem e fontes.
+
+## Gerar e revisar posts
+
+Com Node.js 22 ou superior, instale as dependências e configure `GROQ_API_KEY` de uma conta Groq Free em `.env`.
+
+```bash
+npm ci
+cp .env.example .env
+npm run build
+node dist/index.js
+```
+
+No menu, escolha **Criar** e informe um ou mais repositórios, por exemplo `owner/repo`. O padrão é cinco posts. O programa usa `openai/gpt-oss-20b` e pede autorização antes do envio à Groq. O Chroma é necessário quando os arquivos ultrapassam o orçamento de contexto. Para prepará-lo, execute `docker compose up -d`.
+
+Os lotes ficam em `output/post-AAAA-WNN/content/`. Edite os arquivos Markdown no seu editor e consulte a versão atual pelo histórico. Em **Gerenciar conteúdos**, você pode excluir os alvos escolhidos ou retomar apenas os posts pendentes do mesmo lote.
+
+Depois de instalar o binário localmente com `npm link`, use `postlkd`, `postlkd criar`, `postlkd historico`, `postlkd gerenciar` ou `postlkd configurar`. Rode `postlkd --help` para ver os subcomandos e `npm test` para testar com integrações simuladas.
+
+## Comandos de documentação
 
 CLI em TypeScript que ingere READMEs de repositórios do GitHub em um banco
 vetorial (Chroma) e responde perguntas sobre eles usando o LLM **gratuito** da
@@ -47,9 +68,9 @@ src/
 └── types/index.ts           # tipos compartilhados
 ```
 
-## Requisitos
+### Requisitos dos comandos de documentação
 
-- Node.js 20+ (recomendado)
+- Node.js 22+
 - Docker (para subir o Chroma) ou uma instância do Chroma acessível
 - Uma API key de pelo menos um provider — **ou** Ollama rodando localmente
 
@@ -57,7 +78,7 @@ src/
 
 ```bash
 git clone <url-do-repositorio>
-cd first-rag
+cd Postlkd
 npm install
 cp .env.example .env
 # edite o .env e preencha a chave do provider desejado
@@ -130,7 +151,7 @@ Todos focados em opções gratuitas:
 
 | Provider     | Exemplos de modelos gratuitos                                     | API key |
 | ------------ | ---------------------------------------------------------------- | ------- |
-| `groq`       | `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`, `gemma2-9b-it` | Sim     |
+| `groq`       | `openai/gpt-oss-20b` | Sim     |
 | `gemini`     | `gemini-2.0-flash`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`  | Sim     |
 | `ollama`     | `llama3.1`, `llama3.2`, `qwen2.5`, `mistral`, `phi3`             | Não     |
 | `openrouter` | modelos com sufixo `:free`                                       | Sim     |

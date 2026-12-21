@@ -3,7 +3,7 @@
 **Status**: Approved
 **Approved**: 2026-12-21 - user: "aprovo a execucao, porem commit ao final de cada task, agora execute"
 **Build**: `npm run build; npm run typecheck`
-**Run behavior**: `node --test --test-reporter=tap test/04-posts.test.mjs`
+**Run behavior**: `node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs`
 
 ## Test Coverage Matrix
 
@@ -11,15 +11,15 @@ O manifesto atual fornece build e checagem de tipos. Proposta para aprovação: 
 
 | Camada | Tipo | Cobertura | Arquivo | Comando |
 | --- | --- | --- | --- | --- |
-| Domínio e adaptadores | Unitário e integração | Um cenário por critério, incluindo limites e falhas | `test/04-posts.test.mjs` | `node --test --test-reporter=tap test/04-posts.test.mjs` |
-| CLI e persistência | Integração | Fluxo do usuário, cancelamento e estado real em diretório temporário | `test/04-posts.test.mjs` | `node --test --test-reporter=tap test/04-posts.test.mjs` |
+| Domínio e adaptadores | Unitário e integração | Um cenário por critério, incluindo limites e falhas | `test/04-posts.test.mjs` | `node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs` |
+| CLI e persistência | Integração | Fluxo do usuário, cancelamento e estado real em diretório temporário | `test/04-posts.test.mjs` | `node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs` |
 
 ## Gate Check Commands
 
 | Gate | Comando |
 | --- | --- |
 | Build | `npm run build && npm run typecheck` |
-| Tarefa | `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs` |
+| Tarefa | `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs` |
 
 ## Execution Plan
 
@@ -44,7 +44,7 @@ T1 → T2 → T3 → T4
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs`
 
 ### T2: Gerar um rascunho completo por chamada
 
@@ -59,7 +59,7 @@ T1 → T2 → T3 → T4
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs`
 
 ### T3: Aplicar as condições do plano gratuito
 
@@ -74,7 +74,7 @@ T1 → T2 → T3 → T4
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs`
 
 ### T4: Orquestrar criação e retomada
 
@@ -89,7 +89,7 @@ T1 → T2 → T3 → T4
 - [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
-**Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/04-posts.test.mjs`
+**Gate**: `npm run build && npm run typecheck && node --test --experimental-test-isolation=none --test-reporter=tap test/04-posts.test.mjs`
 
 ## Checks
 
