@@ -40,8 +40,8 @@ T1 → T2 → T3
 
 **Done when**:
 
-- [ ] Passam os checks C1, C7 aplicáveis à tarefa, com os testes escritos em `test/03-contexto.test.mjs` junto com a mudança.
-- [ ] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
+- [x] Passam os checks C1, C7 aplicáveis à tarefa, com os testes escritos em `test/03-contexto.test.mjs` junto com a mudança.
+- [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
 **Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/03-contexto.test.mjs`
