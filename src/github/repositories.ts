@@ -4,6 +4,7 @@ export type GithubRead = (path: string, raw?: boolean) => Promise<unknown>;
 export const readGithub: GithubRead = async (path, raw = false) => {
   const response = await githubClient.get(path, {
     headers: { Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
+    responseType: raw ? 'text' : 'json',
     timeout: 20_000,
     maxContentLength: 32_000_000,
   });

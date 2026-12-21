@@ -51,13 +51,14 @@ test('02-fontes AC 02 descobre README e Markdown em diretórios sem seleção ma
 
 test('02-fontes AC 03 exclui arquivos acima do limite e em diretórios ignorados', async () => {
   const report = [], calls = [];
-  const docs = await discoverDocuments(['org/x'], limits, (message) => report.push(message), github([
-    blob('README.md', 'c'), blob('huge.md', 'd', 65), blob('vendor/third-party.md', 'e'),
+  const docs = await discoverDocuments(['org/x'], { ...limits, maxFiles: 1 }, (message) => report.push(message), github([
+    blob('README.md', 'c'), blob('extra.md', '8'), blob('huge.md', 'd', 65), blob('vendor/third-party.md', 'e'),
   ], calls));
   assert.equal(docs.length, 1);
   assert.equal(calls.filter((path) => path.includes('/git/blobs/')).length, 1);
   assert.match(report.join('\n'), /huge\.md.*limite de bytes\nvendor|huge\.md.*limite de bytes/);
   assert.match(report.join('\n'), /vendor\/third-party\.md.*ignorado/);
+  assert.equal(report.filter((line) => line.includes('truncada')).length, 1);
 });
 
 test('02-fontes AC 04 limita a quantidade e informa truncamento', async () => {
@@ -118,6 +119,21 @@ test('02-fontes AC 08 consulta à nova revisão não inclui conteúdo alterado o
   const changed = source('org/a', 'rev2', 'README.md', 'atualizado');
   const retrieve = await indexSelectedSources([changed], store);
   assert.deepEqual(await retrieve('removido', () => true), [{ ...changed, chunk: 1 }]);
+});
+
+test('02-fontes AC 01 AC 11 descobre origens públicas distintas e só consulta metadados das privadas', async () => {
+  const messages = [], calls = [];
+  const docs = await discoverDocuments(['https://github.com/org/x', 'org/private', 'org/y'], limits, (line) => messages.push(line), async (path, raw) => {
+    calls.push(path);
+    if (path === '/repos/org/private') return { ...pub, private: true };
+    if (path === '/repos/org/y') return pub;
+    if (path.includes('/org/y/git/blobs/')) return 'outro conteúdo';
+    return github([blob('README.md', 'c')])(path, raw);
+  });
+  assert.deepEqual(docs.map(({ repository, path, text }) => [repository, path, text]),
+    [['org/x', 'README.md', 'texto c'], ['org/y', 'README.md', 'outro conteúdo']]);
+  assert.deepEqual(calls.filter((path) => path.includes('org/private')), ['/repos/org/private']);
+  assert.match(messages.join('\n'), /org\/private: fonte indisponível/);
 });
 
 test('02-fontes AC 11 fontes privadas ou sem visibilidade verificável são recusadas', async () => {

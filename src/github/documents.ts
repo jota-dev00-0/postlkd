@@ -87,6 +87,7 @@ export async function discoverDocuments(
       }
       const entries = await listTree(read, location, current.commit.tree.sha, options);
       let eligible = 0;
+      let truncated = false;
       for (const entry of entries) {
         if (entry.path.split('/').some((segment) => options.ignored.includes(segment))) {
           if (entry.type === 'tree' || /\.md$/i.test(entry.path)) report(name + ': excluído ' + entry.path + ' (diretório ignorado)');
@@ -98,8 +99,9 @@ export async function discoverDocuments(
           continue;
         }
         if (eligible >= options.maxFiles) {
-          report(name + ': descoberta truncada pelo limite de ' + options.maxFiles + ' arquivos');
-          break;
+          if (!truncated) report(name + ': descoberta truncada pelo limite de ' + options.maxFiles + ' arquivos');
+          truncated = true;
+          continue;
         }
         try {
           if (!/^[a-f\d]{40,64}$/i.test(entry.sha)) throw new Error('Blob inválido.');
