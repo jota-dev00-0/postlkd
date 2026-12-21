@@ -7,6 +7,12 @@ export interface SourceDocument {
   text: string;
 }
 
+export class NoMarkdownSources extends Error {
+  constructor() {
+    super('Nenhum Markdown elegível foi encontrado nas fontes.');
+  }
+}
+
 interface TreeEntry {
   type: 'blob' | 'tree' | 'commit';
   path: string;
@@ -124,6 +130,6 @@ export async function discoverDocuments(
       report(name + ': ' + sourceError(error));
     }
   }
-  if (!documents.length) throw new Error('Nenhum Markdown elegível foi encontrado nas fontes.');
+  if (!documents.length) throw new NoMarkdownSources();
   return documents;
 }

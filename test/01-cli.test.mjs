@@ -8,6 +8,7 @@ import { defaults, readPreferences, savePreferences } from '../dist/config/prefe
 import { menuItems, runMenu } from '../dist/cli/menu.js';
 import { createFromTerminal } from '../dist/cli/create.js';
 import { createBatch } from '../dist/core/post-batch.js';
+import { NoMarkdownSources } from '../dist/github/documents.js';
 import { program } from '../dist/index.js';
 
 test('01-cli binário Postlkd no pacote e lockfile', async () => {
@@ -83,7 +84,7 @@ test('01-cli AC 03 assistente revisa entradas efetivas e modo visual', async (t)
   assert.deepEqual(observed.preferences, { language: 'en', audience: 'devs', tone: 'casual', length: 'curto' });
   assert.equal(observed.focus, 'TypeScript');
   assert.equal(observed.hashtagMax, 4);
-  assert.match(cli.lines.join('\n'), /Fontes: org\/a\n1 post\(s\) · educativo · en · curto\nGroq Free · imagem: somente prompt/);
+  assert.match(cli.lines.join('\n'), /Fontes: org\/a\n1 post\(s\) · educativo · en · curto\nPúblico: devs · Tom: casual\nFoco: TypeScript\nGroq Free · imagem: somente prompt/);
 });
 
 test('01-cli AC 05 cancelamento no assistente interrompe antes de buscar ou gerar', async (t) => {
@@ -153,6 +154,9 @@ test('01-cli AC 02 ajuda do binário contém comandos, exemplos e configuração
   for (const word of ['criar', 'historico', 'gerenciar', 'configurar', 'GROQ_API_KEY', 'Exemplos']) {
     assert.ok(help.includes(word), word);
   }
+  assert.match(help, /-h, --help/);
+  assert.match(help, /-V, --version/);
+  assert.match(help, /postlkd readme owner repo/);
 });
 
 test('01-cli AC 11 encaminha readme, ask e providers no binário', async (t) => {
@@ -162,4 +166,31 @@ test('01-cli AC 11 encaminha readme, ask e providers no binário', async (t) => 
   t.mock.method(console, 'log', (line) => printed.push(line));
   await invokeCommand(['providers']);
   assert.match(printed.join('\n'), /openai\/gpt-oss-20b/);
+});
+
+test('01-cli AC 04 03-contexto AC 10 mostra habilitação salva e exige consentimento após o aviso', async () => {
+  const cli = formTerminal([...form.slice(0, -1), 'n']);
+  await createFromTerminal(cli, undefined, { ...dependencies('/unused'),
+    readPreferences: async () => ({ ...defaults, groqFree: true }),
+    discoverDocuments: async () => assert.fail('consentimento negado'),
+  });
+  assert.match(cli.lines.join('\n'), /Conta Groq Free habilitada nas preferências\.\nOs trechos .*enviados à Groq/);
+  assert.match(cli.prompts.at(-1), /^Autoriza o envio à Groq/);
+  assert.match(cli.lines.at(-1), /Operação cancelada/);
+});
+
+test('04-posts AC 14 CLI oferece outra fonte quando o Markdown é insuficiente', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cli = formTerminal([...form, 'org/b']);
+  const selected = [];
+  await createFromTerminal(cli, undefined, { ...dependencies(root), discoverDocuments: async (sources) => {
+    selected.push(sources);
+    if (sources.length === 1) throw new NoMarkdownSources();
+    return [doc];
+  } });
+  assert.deepEqual(selected, [['org/a'], ['org/a', 'org/b']]);
+  assert.match(cli.lines.join('\n'), /Nenhum Markdown elegível/);
+  assert.ok(cli.prompts.some((prompt) => prompt.includes('outro repositório público')));
+  assert.match(cli.lines.join('\n'), /1 post\(s\) salvo\(s\)/);
 });
