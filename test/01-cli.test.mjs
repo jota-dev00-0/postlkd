@@ -56,7 +56,8 @@ test('01-cli AC 08 o menu funciona sem cor, com opções curtas', async () => {
 
 const form = ['org/a', '1', '2', 'en', 'devs', 'casual', 'curto', 'TypeScript', '4', 's'];
 const doc = { repository: 'org/a', revision: 'abc', path: 'README.md', text: 'CLI writes Markdown.' };
-const completion = { title: 'A CLI', body: 'A CLI writes Markdown.', imagePrompt: 'A CLI', hashtags: ['#CLI'], sourceIds: [1] };
+const completion = { title: 'A CLI', body: 'A CLI writes Markdown.', imagePrompt: 'A CLI', hashtags: ['#CLI'], sourceIds: [1],
+  evidence: [{ sourceId: 1, quote: 'CLI writes Markdown.' }] };
 const formTerminal = (answers) => {
   const lines = [], prompts = [];
   return { lines, prompts, decorations: false,
@@ -127,7 +128,7 @@ test('01-cli AC 10 porta de descoberta e modelo são substituíveis separadament
     },
     groqPostModel: () => async (prompt) => {
       received = prompt.includes('Texto simulado específico');
-      return completion;
+      return { ...completion, evidence: [{ sourceId: 1, quote: 'Texto simulado específico' }] };
     },
   });
   assert.ok(received);

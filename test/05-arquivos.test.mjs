@@ -175,7 +175,8 @@ test('05-arquivos AC 16 gestão retoma só os itens pendentes no lote original',
   const request = { quantity: 2, mode: 'educativo', notes: '', focus: '', hashtagMax: 5,
     preferences: { language: 'pt-BR', audience: 'dev', tone: 'direto', length: 'curto' } };
   const topics = ['Leitura', 'Escrita'].map((title) => ({ title, angle: title, mode: 'educativo', repository: 'org/a' }));
-  const response = { title: 'Relatório', body: 'Gera Markdown', imagePrompt: 'Markdown', hashtags: [], sourceIds: [1] };
+  const response = { title: 'Relatório', body: 'Gera Markdown', imagePrompt: 'Markdown', hashtags: [], sourceIds: [1],
+    evidence: [{ sourceId: 1, quote: 'produz Markdown' }] };
   const services = { root, date: new Date(2026, 11, 21), report: () => {} };
   let calls = 0;
   const partial = await createBatch({ ...services, model: async () => [{ topics }, response, null][calls++] },

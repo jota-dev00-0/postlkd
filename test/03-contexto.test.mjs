@@ -120,8 +120,8 @@ test('03-contexto AC 01 AC 07 a montagem real desconta preferências e anuncia l
 test('03-contexto AC 02 AC 06 lote em RAG no plano usa documentos completos quando cabem na pauta e registra o envio', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'postlkd-budget-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const one = { ...doc, text: 'A'.repeat(950) };
-  const two = { ...one, repository: 'org/b', text: 'B'.repeat(950) };
+  const one = { ...doc, text: 'A'.repeat(850) };
+  const two = { ...one, repository: 'org/b', text: 'B'.repeat(850) };
   const topics = [
     { title: 'A', mode: 'educativo', angle: 'Texto A', repository: 'org/a' },
     { title: 'B', mode: 'educativo', angle: 'Texto B', repository: 'org/b' },
@@ -132,12 +132,13 @@ test('03-contexto AC 02 AC 06 lote em RAG no plano usa documentos completos quan
   const prompts = [];
   const result = await createBatch({ root, context, report: () => {}, model: async (prompt) => {
     prompts.push(prompt);
-    return prompts.length === 1 ? { topics } : { title: 'Post', body: 'Texto', hashtags: [], imagePrompt: 'Prompt', sourceIds: [1] };
+    return prompts.length === 1 ? { topics } : { title: 'Post', body: 'Texto', hashtags: [], imagePrompt: 'Prompt', sourceIds: [1],
+      evidence: [{ sourceId: 1, quote: (prompts.length === 2 ? 'A' : 'B').repeat(8) }] };
   } }, request, [one, two], async () => false);
   assert.equal(prompts.length, 3);
-  assert.doesNotMatch(prompts[0], /A{950}|B{950}/);
-  assert.match(prompts[1], /A{950}/);
-  assert.match(prompts[2], /B{950}/);
+  assert.doesNotMatch(prompts[0], /A{850}|B{850}/);
+  assert.match(prompts[1], /A{850}/);
+  assert.match(prompts[2], /B{850}/);
   const manifest = JSON.parse(await readFile(join(root, result.id, 'plan.json'), 'utf8'));
   assert.deepEqual(manifest.options.calls.map(({ stage, strategy, sources }) =>
     [stage, strategy, sources.map(({ repository, chunk }) => [repository, chunk])]), [

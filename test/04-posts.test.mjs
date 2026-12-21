@@ -53,7 +53,8 @@ test('04-posts AC 05 recebe alocação explícita ou automática por repositóri
 });
 
 const response = { title: 'Validação', body: 'A valida uma entrada.', hashtags: ['#Dev', '#Node', '#Markdown', '#JS', '#TI', '#CLI'],
-  imagePrompt: 'Ilustre uma entrada de terminal sendo validada.', sourceIds: [1] };
+  imagePrompt: 'Ilustre uma entrada de terminal sendo validada.', sourceIds: [1],
+  evidence: [{ sourceId: 1, quote: 'A valida uma entrada' }] };
 
 test('04-posts AC 06 pauta de um projeto não recebe informações de outro', async () => {
   const draft = await draftPost(engine(async (prompt) => {
@@ -98,6 +99,9 @@ test('04-posts AC 11 exige evidência e referencia somente fonte entregue', asyn
     assert.match(prompt, /Afirme somente funcionalidades, métricas, experiências e resultados sustentados/);
     return { ...response, sourceIds: [2], body: 'Recurso avulso não documentado.' };
   }), request, topic), /fontes válidas/);
+  await assert.rejects(draftPost(engine(async () => ({
+    ...response, evidence: [{ sourceId: 1, quote: 'reduz o tempo pela metade' }],
+  })), request, topic), /trecho literal válido/);
 });
 
 test('04-posts AC 12 instrução distingue explicação geral de fato do projeto', async () => {
@@ -112,7 +116,7 @@ test('04-posts AC 12 instrução distingue explicação geral de fato do projeto
 test('04-posts AC 13 preserva repositório, arquivo e referência ao trecho RAG', async () => {
   const draft = await draftPost({
     model: async () => response,
-    context: async () => ({ strategy: 'rag', context: 'trecho', sources: [{ repository: 'org/a', revision: 'r1', path: 'README.md', chunk: 3 }] }),
+    context: async () => ({ strategy: 'rag', context: JSON.stringify(docA), sources: [{ repository: 'org/a', revision: 'r1', path: 'README.md', chunk: 3 }] }),
     report: () => {},
   }, request, topic);
   assert.deepEqual(draft.sources, [{ repository: 'org/a', revision: 'r1', path: 'README.md', chunk: 3 }]);
@@ -230,7 +234,7 @@ test('04-posts AC 05 avulso com distribuição manual usa só o repositório des
   const service = await batchServices(t, async (prompt) => {
     assert.doesNotMatch(prompt, /A valida uma entrada/);
     assert.match(prompt, /calendários semanais/);
-    return { ...response, body: 'B transforma rascunhos em calendários semanais.' };
+    return { ...response, body: 'B transforma rascunhos em calendários semanais.', evidence: [{ sourceId: 1, quote: 'ransforma rascunhos em calendários' }] };
   });
   const result = await createBatch(service, { ...request, quantity: 1, allocation: { 'org/a': 0, 'org/b': 1 } },
     [docA, docB], async () => false);
