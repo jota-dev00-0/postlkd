@@ -4,6 +4,10 @@ import { estimateTokens } from './context-budget.js';
 
 export type PostSource = Omit<SourceDocument, 'text'> & { chunk?: number };
 export type Strategy = 'direct' | 'rag';
+export interface ContextUse {
+  strategy: Strategy;
+  sources: PostSource[];
+}
 type Search = Awaited<ReturnType<typeof indexSelectedSources>>;
 
 export function redactSecrets(value: string): string {
@@ -15,6 +19,7 @@ export function redactSecrets(value: string): string {
   return value
     .replace(/\b(?:gh[pousr]_[\da-zA-Z]+|github_pat_[\da-zA-Z_]+|gsk_[\da-zA-Z]+)\b/g, '[redigido]')
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redigido]')
+    .replace(/("[\w-]*(?:api[_-]?key|secret|token|password|authorization)"\s*:\s*)"(?:\\.|[^"\\])*"/gi, '$1"[redigido]"')
     .replace(/((?:api[_-]?key|secret|token|password)\s*[:=]\s*)(?:"[^"\n]+"|'[^'\n]+'|[^\s,;]+)/gi, '$1[redigido]');
 }
 
@@ -35,14 +40,13 @@ export function prepareContext(
     repositories?: readonly string[];
     report?: (line: string) => void;
     estimate?: (text: string) => number;
-    forceRag?: boolean;
   }): Promise<{ strategy: Strategy; context: string; sources: PostSource[] }> => {
     const { available, query, repositories, report = () => {}, estimate = estimateTokens } = options;
     const inScope = (doc: PostSource) => !repositories || repositories.includes(doc.repository);
     const candidates = documents.filter(inScope);
     if (!candidates.length) throw new Error('A pauta não tem fontes elegíveis.');
     const direct = candidates.map(render).join('');
-    if (!options.forceRag && estimate(direct) <= available) {
+    if (estimate(direct) <= available) {
       report('Contexto: direct');
       return { strategy: 'direct', context: direct, sources: candidates.map(({ text: _text, ...source }) => source) };
     }

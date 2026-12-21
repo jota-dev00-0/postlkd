@@ -8,7 +8,7 @@ export class InsufficientSources extends Error {
 }
 
 export async function draftPost(
-  engine: Generation, request: PostRequest, topic: Topic | null, forceRag = false,
+  engine: Generation, request: PostRequest, topic: Topic | null,
 ): Promise<Draft> {
   const instruction = 'Redija um post para LinkedIn na língua, tom, público, tamanho e foco solicitados. ' +
     'Distingua explicações gerais de fatos do projeto. Afirme somente funcionalidades, métricas, experiências e resultados sustentados. ' +
@@ -20,7 +20,7 @@ export async function draftPost(
     'Pauta: ' + (topic ? JSON.stringify(topic) : 'Escolha uma das fontes e escreva uma pauta sustentada.');
   const answer = request.preferences.length === 'longo' ? 1100 : request.preferences.length === 'curto' ? 640 : 768;
   const { output, sources } = await askPostModel(engine, request, instruction, topic?.angle || request.focus || request.mode,
-    answer, topic ? [topic.repository] : undefined, forceRag);
+    answer, topic ? [topic.repository] : undefined);
   const parsed = output as (Draft & { sourceIds?: number[]; insufficient?: boolean }) | null;
   if (parsed?.insufficient === true) throw new InsufficientSources(0);
   if (!parsed || typeof parsed.title !== 'string' || typeof parsed.body !== 'string' ||

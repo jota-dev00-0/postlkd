@@ -3,14 +3,14 @@ import { reserveBatch } from '../storage/batch-paths.js';
 import { loadManifest, saveManifest, withBatch, type BatchManifest } from '../storage/batch-manifest.js';
 import { postId, writePost } from '../storage/post-files.js';
 import { draftPost, InsufficientSources } from './post-draft.js';
-import { assertRequest, planTopics, type Generation, type PostRequest, type Topic } from './post-planner.js';
-import { prepareContext, redactSecrets } from './post-context.js';
+import { assertRequest, GROQ_MODEL_WINDOW, planTopics, type Generation, type PostRequest, type Topic } from './post-planner.js';
+import { prepareContext, redactSecrets, type ContextUse } from './post-context.js';
 import type { PostModel } from './llm/post-provider.js';
 
 interface BatchOptions {
   request: PostRequest;
   documents: SourceDocument[];
-  forceRag: boolean;
+  calls?: (ContextUse & { stage: string })[];
 }
 
 export interface BatchServices {
@@ -34,7 +34,7 @@ function generation(services: BatchServices, docs: SourceDocument[]): Generation
     services.signal?.throwIfAborted();
     return services.model(prompt, maxTokens);
   };
-  return { model, context: services.context ?? prepareContext(docs), report: services.report };
+  return { model, context: services.context ?? prepareContext(docs), report: services.report, modelWindow: GROQ_MODEL_WINDOW };
 }
 
 export async function createBatch(
@@ -45,23 +45,27 @@ export async function createBatch(
   const documents = input.map((doc) => ({ ...doc, text: redactSecrets(doc.text) }));
   const request = { ...options, notes: redactSecrets(options.notes), focus: redactSecrets(options.focus) };
   const engine = generation(services, documents);
+  const calls: NonNullable<BatchOptions['calls']> = [];
   services.signal?.throwIfAborted();
   if (request.quantity === 1) {
     // A valid single post uses just one completion, including topic selection.
-    const draft = await draftPost(engine, request, null);
+    const draft = await draftPost({ ...engine, onContext: (context) => calls.push({ ...context, stage: postId(1) }) }, request, null);
+    services.signal?.throwIfAborted();
     const id = await reserveBatch(services.root, services.date);
     await writePost(services.root, id, postId(1), draft);
+    await saveManifest(services.root, id, { version: 1, options: { request, calls },
+      items: [{ id: postId(1), status: 'completed', payload: null }] });
     services.report('Salvo: ' + id + '/' + postId(1));
     return { id, completed: [postId(1)], pending: [] };
   }
   services.report('Planejando pautas');
-  const { topics, strategy } = await planTopics(engine, request);
+  const { topics } = await planTopics({ ...engine, onContext: (context) => calls.push({ ...context, stage: 'plano' }) }, request);
   if (!topics.length) throw new InsufficientSources(0);
   if (topics.length < request.quantity && !await acceptSmaller(topics.length)) return undefined;
   services.signal?.throwIfAborted();
   const id = await reserveBatch(services.root, services.date);
   const manifest: BatchManifest<Topic, BatchOptions> = {
-    version: 1, options: { request, documents, forceRag: strategy === 'rag' },
+    version: 1, options: { request, documents, calls },
     items: topics.map((payload, index) => ({ id: postId(index + 1), status: 'pending', payload })),
   };
   return withBatch(services.root, id, async () => {
@@ -82,13 +86,17 @@ async function runPending(
     }
     try {
       services.report('Gerando ' + item.id);
-      const draft = await draftPost(engine, manifest.options.request, item.payload, manifest.options.forceRag);
+      const calls = manifest.options.calls ??= [];
+      const draft = await draftPost({ ...engine, onContext: (context) => calls.push({ ...context, stage: item.id }) },
+        manifest.options.request, item.payload);
+      services.signal?.throwIfAborted();
       await writePost(services.root, id, item.id, draft);
       item.status = 'completed';
       await saveManifest(services.root, id, manifest);
       services.report('Salvo: ' + id + '/' + item.id);
     } catch (error) {
       reason = item.id + ': ' + (error instanceof Error ? redactSecrets(error.message) : 'falha na geração');
+      await saveManifest(services.root, id, manifest);
       break;
     }
   }
@@ -102,6 +110,9 @@ async function runPending(
 export async function resumeBatch(services: BatchServices, id: string): Promise<BatchResult> {
   return withBatch(services.root, id, async () => {
     const plan = await loadManifest<Topic, BatchOptions>(services.root, id);
+    if (!plan.items.some((item) => item.status === 'pending')) return {
+      id, pending: [], completed: plan.items.filter((item) => item.status === 'completed').map((item) => item.id),
+    };
     return runPending(services, id, plan, generation(services, plan.options.documents));
   });
 }

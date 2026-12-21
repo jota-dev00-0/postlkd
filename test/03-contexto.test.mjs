@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { contextBudget } from '../dist/core/context-budget.js';
 import { prepareContext } from '../dist/core/post-context.js';
 import { groqNotice, groqPostModel } from '../dist/core/llm/post-provider.js';
+import { askPostModel } from '../dist/core/post-planner.js';
+import { createBatch } from '../dist/core/post-batch.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('03-contexto AC 01 desconta instruções, preferências, resposta e delimitadores', () => {
   assert.deepEqual(contextBudget({ instruction: 'ABC', answer: 50, cap: 200, providerCap: 120, modelWindow: 110 }),
@@ -92,4 +97,63 @@ test('03-contexto AC 10 exige consentimento de envio antes da requisição', asy
   const model = groqPostModel({ free: true, consent: false }, async () => { count++; return '{}'; });
   await assert.rejects(model('dados', 100), /confirme o envio/);
   assert.equal(count, 0);
+});
+
+const request = { quantity: 2, mode: 'educativo', focus: '', notes: '', hashtagMax: 5, tokenCap: 2800,
+  preferences: { language: 'pt-BR', tone: 'direto', audience: 'dev', length: 'curto' } };
+
+test('03-contexto AC 01 AC 07 a montagem real desconta preferências e anuncia limite conservador', async () => {
+  const received = [], warnings = [];
+  const engine = { report: (line) => warnings.push(line), model: async () => ({}),
+    context: async (options) => {
+      received.push(options.available);
+      return { strategy: 'direct', sources: [], context: '' };
+    },
+  };
+  await askPostModel(engine, request, 'Instrução', 'busca', 512);
+  await askPostModel(engine, { ...request, notes: 'a'.repeat(40) }, 'Instrução', 'busca', 512);
+  assert.equal(received[0] - received[1], 40);
+  assert.equal(warnings.length, 2);
+  assert.ok(warnings.every((line) => line.includes('limite conservador')));
+});
+
+test('03-contexto AC 02 AC 06 lote em RAG no plano usa documentos completos quando cabem na pauta e registra o envio', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-budget-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const one = { ...doc, text: 'A'.repeat(950) };
+  const two = { ...one, repository: 'org/b', text: 'B'.repeat(950) };
+  const topics = [
+    { title: 'A', mode: 'educativo', angle: 'Texto A', repository: 'org/a' },
+    { title: 'B', mode: 'educativo', angle: 'Texto B', repository: 'org/b' },
+  ];
+  const context = prepareContext([one, two], async () => async () => [
+    { ...one, text: 'A'.repeat(20), chunk: 1 }, { ...two, text: 'B'.repeat(20), chunk: 2 },
+  ]);
+  const prompts = [];
+  const result = await createBatch({ root, context, report: () => {}, model: async (prompt) => {
+    prompts.push(prompt);
+    return prompts.length === 1 ? { topics } : { title: 'Post', body: 'Texto', hashtags: [], imagePrompt: 'Prompt', sourceIds: [1] };
+  } }, request, [one, two], async () => false);
+  assert.equal(prompts.length, 3);
+  assert.doesNotMatch(prompts[0], /A{950}|B{950}/);
+  assert.match(prompts[1], /A{950}/);
+  assert.match(prompts[2], /B{950}/);
+  const manifest = JSON.parse(await readFile(join(root, result.id, 'plan.json'), 'utf8'));
+  assert.deepEqual(manifest.options.calls.map(({ stage, strategy, sources }) =>
+    [stage, strategy, sources.map(({ repository, chunk }) => [repository, chunk])]), [
+    ['plano', 'rag', [['org/a', 1], ['org/b', 2]]],
+    ['post-01', 'direct', [['org/a', undefined]]],
+    ['post-02', 'direct', [['org/b', undefined]]],
+  ]);
+});
+
+test('03-contexto AC 11 documento de configuração redigido chega ao provedor sem a credencial', async () => {
+  const markdown = '{"GITHUB_TOKEN":"token-de-exemplo","campo":"ok"}';
+  const context = prepareContext([{ ...doc, text: markdown }]);
+  const model = groqPostModel({ free: true, consent: true }, async (prompt) => {
+    assert.doesNotMatch(prompt, /token-de-exemplo/);
+    assert.match(prompt, /redigido/);
+    return '{}';
+  });
+  await askPostModel({ model, context, report: () => {} }, request, 'Instrução', 'busca', 512);
 });
