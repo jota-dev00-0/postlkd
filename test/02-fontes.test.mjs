@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicRepository, repositoryName } from '../dist/github/repositories.js';
+import { discoverDocuments } from '../dist/github/documents.js';
 
 const pub = { private: false, visibility: 'public', default_branch: 'main' };
 
@@ -23,6 +24,59 @@ test('02-fontes AC 09 erros dizem fonte e categoria sem vazar cabeçalhos', asyn
   ]) {
     await assert.rejects(publicRepository('org/x', async () => {throw error;}), reason);
   }
+});
+
+const revision = 'a'.repeat(40), tree = 'b'.repeat(40);
+const blob = (path, suffix, size = 4) => ({type: 'blob', path, sha: suffix.repeat(40), size});
+
+function github(entries, calls = []) {
+  return async (path, raw) => {
+    calls.push(path);
+    if (path.endsWith('org/x')) return pub;
+    if (path.endsWith('/commits/main')) return {sha: revision, commit: {tree: {sha: tree}}};
+    if (path.includes('/git/trees/')) return {tree: entries};
+    assert.equal(raw, true);
+    return 'texto ' + path.at(-1);
+  };
+}
+
+const limits = {maxFiles: 5, maxBytes: 64, ignored: ['vendor']};
+
+test('02-fontes AC 02 descobre README e Markdown em diretórios sem seleção manual', async () => {
+  const docs = await discoverDocuments(['org/x'], limits, () => {},
+    github([blob('README.md', 'c'), blob('docs/deep/manual.md', 'd'), blob('script.js', 'e')]));
+  assert.deepEqual(docs.map((doc) => doc.path), ['README.md', 'docs/deep/manual.md']);
+});
+
+test('02-fontes AC 03 exclui arquivos acima do limite e em diretórios ignorados', async () => {
+  const report = [], calls = [];
+  const docs = await discoverDocuments(['org/x'], limits, (message) => report.push(message), github([
+    blob('README.md', 'c'), blob('huge.md', 'd', 65), blob('vendor/third-party.md', 'e'),
+  ], calls));
+  assert.equal(docs.length, 1);
+  assert.equal(calls.filter((path) => path.includes('/git/blobs/')).length, 1);
+  assert.match(report.join('\n'), /huge\.md.*limite de bytes\nvendor|huge\.md.*limite de bytes/);
+  assert.match(report.join('\n'), /vendor\/third-party\.md.*ignorado/);
+});
+
+test('02-fontes AC 04 limita a quantidade e informa truncamento', async () => {
+  const report = [];
+  const docs = await discoverDocuments(['org/x'], { ...limits, maxFiles: 1 }, (line) => report.push(line),
+    github([blob('first.md', 'c'), blob('second.md', 'd')]));
+  assert.deepEqual(docs.map((doc) => doc.path), ['first.md']);
+  assert.match(report.join('\n'), /truncada pelo limite de 1/);
+});
+
+test('02-fontes AC 05 fornece conteúdo com caminho, repositório e revisão', async () => {
+  const docs = await discoverDocuments(['org/x'], limits, () => {}, github([blob('docs/uso.md', 'c')]));
+  assert.deepEqual(docs, [{ repository: 'org/x', revision, path: 'docs/uso.md', text: 'texto c' }]);
+});
+
+test('02-fontes AC 10 ausência de Markdown elegível impede a geração', async () => {
+  const report = [];
+  await assert.rejects(discoverDocuments(['org/x'], limits, (line) => report.push(line), github([blob('code.js', 'c')])),
+    /Nenhum Markdown elegível/);
+  assert.match(report.join('\n'), /org\/x: nenhum Markdown elegível/);
 });
 
 test('02-fontes AC 11 fontes privadas ou sem visibilidade verificável são recusadas', async () => {

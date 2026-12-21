@@ -55,8 +55,8 @@ T1 → T2 → T3
 
 **Done when**:
 
-- [ ] Passam os checks C2, C3, C4, C5, C9, C10 aplicáveis à tarefa, com os testes escritos em `test/02-fontes.test.mjs` junto com a mudança.
-- [ ] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
+- [x] Passam os checks C2, C3, C4, C5, C9, C10 aplicáveis à tarefa, com os testes escritos em `test/02-fontes.test.mjs` junto com a mudança.
+- [x] Passa `npm run build && npm run typecheck` e os testes dos comportamentos implementados até esta tarefa.
 
 **Tests**: unit and integration
 **Gate**: `npm run build && npm run typecheck && node --test --test-reporter=tap test/02-fontes.test.mjs`
