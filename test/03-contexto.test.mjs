@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { contextBudget } from '../dist/core/context-budget.js';
 import { prepareContext } from '../dist/core/post-context.js';
+import { groqNotice, groqPostModel } from '../dist/core/llm/post-provider.js';
 
 test('03-contexto AC 01 desconta instruções, preferências, resposta e delimitadores', () => {
   assert.deepEqual(contextBudget({ instruction: 'ABC', answer: 50, cap: 200, providerCap: 120, modelWindow: 110 }),
@@ -76,4 +77,19 @@ test('03-contexto AC 11 contexto redige credenciais de documentos', async () => 
   const result = await context({ available: 800, query: '' });
   assert.doesNotMatch(result.context, /tokenFicticio|outroSegredo/);
   assert.match(result.context, /redigido/);
+});
+
+test('03-contexto AC 08 erro de contexto informa a recusa sem expor detalhes do provedor', async () => {
+  const model = groqPostModel({ free: true, consent: true }, async () => {
+    throw Object.assign(new Error('credencial e texto privados'), { code: 'context_length_exceeded' });
+  });
+  await assert.rejects(model('conteúdo', 100), { message: 'A Groq rejeitou o tamanho do contexto.' });
+});
+
+test('03-contexto AC 10 exige consentimento de envio antes da requisição', async () => {
+  assert.match(groqNotice, /enviados à Groq.*fora desta máquina/);
+  let count = 0;
+  const model = groqPostModel({ free: true, consent: false }, async () => { count++; return '{}'; });
+  await assert.rejects(model('dados', 100), /confirme o envio/);
+  assert.equal(count, 0);
 });
