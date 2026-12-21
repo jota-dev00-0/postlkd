@@ -4,6 +4,7 @@ import { mkdtemp, rm, lstat, readFile, writeFile, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { batchPath, reserveBatch, listBatches } from '../dist/storage/batch-paths.js';
+import { listPosts, readPost, writePost } from '../dist/storage/post-files.js';
 
 async function output(t) {
   const path = await mkdtemp(join(tmpdir(), 'postlkd-output-'));
@@ -33,4 +34,36 @@ test('05-arquivos AC 13 caminho fora da raiz por link simbólico é rejeitado', 
 
 test('05-arquivos AC 14 primeiro dia de 2027 pertence à semana ISO 2026-W53', async (t) => {
   assert.equal(await reserveBatch(await output(t), new Date(2027, 0, 1, 23)), 'post-2026-W53');
+});
+
+const draft = {
+  title: 'Título', body: 'Texto do autor.', hashtags: ['#TypeScript'],
+  imagePrompt: 'Ilustração de terminal.', sources: [{ repository: 'org/a', revision: 'rev', path: 'doc.md', chunk: 2 }],
+};
+
+test('05-arquivos AC 01 cada rascunho gravado tem arquivo próprio e não sobrescreve', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await writePost(root, batch, 'post-02', { ...draft, title: 'Segundo' });
+  await assert.rejects(writePost(root, batch, 'post-01', { ...draft, title: 'Repetido' }), { code: 'EEXIST' });
+  assert.match(await readPost(root, batch, 'post-01'), /^# Título/);
+  assert.match(await readPost(root, batch, 'post-02'), /^# Segundo/);
+});
+
+test('05-arquivos AC 02 Markdown contém texto, hashtags, prompt e fontes', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  assert.equal(await readFile(join(root, batch, 'content', 'post-01.md'), 'utf8'),
+    '# Título\n\nTexto do autor.\n\n## Hashtags\n\n#TypeScript\n\n## Prompt de imagem\n\nIlustração de terminal.\n\n## Fontes\n\n- [org/a/doc.md](https://github.com/org/a/blob/rev/doc.md) · trecho 2\n');
+});
+
+test('05-arquivos AC 15 reabrir lê a edição atual do Markdown', async (t) => {
+  const root = await output(t);
+  const batch = await reserveBatch(root);
+  await writePost(root, batch, 'post-01', draft);
+  await writeFile(join(root, batch, 'content', 'post-01.md'), 'Editado externamente.');
+  assert.deepEqual(await listPosts(root, batch), ['post-01']);
+  assert.equal(await readPost(root, batch, 'post-01'), 'Editado externamente.');
 });
