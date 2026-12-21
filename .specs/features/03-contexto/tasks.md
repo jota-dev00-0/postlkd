@@ -113,4 +113,7 @@ Proof: run behavior | ok 03-contexto AC 11
 
 ## Handoff
 
-Testes e evidências pendentes de implementação.
+**Dispatched:** Verificador independente em bed6575. Relatório recebido e correções registradas em `verification.md`.
+**Walked:** Envio simulado testado dos dois lados do orçamento e na igualdade.
+
+Tarefas implementadas. Evidências em `proofs.md` e `verification.md`.

@@ -113,4 +113,7 @@ Proof: run behavior | ok 02-fontes AC 11
 
 ## Handoff
 
-Testes e evidências pendentes de implementação.
+**Dispatched:** Verificador independente em bed6575. Relatório recebido e correções registradas em `verification.md`.
+**Walked:** Árvore GitHub simulada com subpastas, exclusões e revisões. Cliente Chroma real verificado com embeddings determinísticos.
+
+Tarefas implementadas. Evidências em `proofs.md` e `verification.md`.

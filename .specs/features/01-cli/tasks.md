@@ -143,4 +143,7 @@ Proof: run behavior | ok 01-cli AC 11
 
 ## Handoff
 
-Testes e evidências pendentes de implementação.
+**Dispatched:** Verificador independente em bed6575. Relatório recebido e correções registradas em `verification.md`.
+**Walked:** Menu real no terminal, abertura do assistente, cancelamento e saída. Os testes exercitam ajuda e ações sem consumir cota.
+
+Tarefas implementadas. Evidências em `proofs.md` e `verification.md`.

@@ -152,4 +152,7 @@ Proof: run behavior | ok 04-posts AC 19
 
 ## Handoff
 
-Testes e evidências pendentes de implementação.
+**Dispatched:** Verificador independente em bed6575. Relatório recebido e correções registradas em `verification.md`.
+**Walked:** Geração simulada de um post, lote completo e retomada após falha.
+
+Tarefas implementadas. Evidências em `proofs.md` e `verification.md`.

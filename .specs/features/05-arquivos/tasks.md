@@ -155,4 +155,7 @@ Proof: run behavior | ok 05-arquivos AC 16
 
 ## Handoff
 
-A gravação de imagens deste spec acompanha a entrega posterior da API visual. Testes e evidências pendentes de implementação.
+**Dispatched:** Verificador independente em bed6575. Relatório recebido e correções registradas em `verification.md`.
+**Walked:** Histórico e gestão exercitados com lotes e arquivos Markdown reais em diretório temporário.
+
+A gravação de imagens acompanha a entrega posterior da API visual. Tarefas implementadas. Evidências em `proofs.md` e `verification.md`.
