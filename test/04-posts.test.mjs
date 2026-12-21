@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { DEFAULT_QUANTITY, DEFAULT_HASHTAGS, planTopics } from '../dist/core/post-planner.js';
 import { prepareContext } from '../dist/core/post-context.js';
 import { draftPost } from '../dist/core/post-draft.js';
+import { groqAdapter } from '../dist/core/llm/groq.js';
+import { groqPostModel } from '../dist/core/llm/post-provider.js';
 
 const docA = { repository: 'org/a', revision: 'r1', path: 'README.md', text: 'A valida uma entrada e produz um relatório Markdown.' };
 const docB = { ...docA, repository: 'org/b', text: 'B transforma rascunhos em calendários semanais.' };
@@ -114,4 +116,19 @@ test('04-posts AC 18 uma chamada retorna texto, hashtags e prompt juntos', async
   assert.equal(draft.body, response.body);
   assert.equal(draft.imagePrompt, response.imagePrompt);
   assert.deepEqual(draft.hashtags, response.hashtags.slice(0, 5));
+});
+
+test('04-posts AC 15 impõe Groq Free e não continua após cota esgotada', async () => {
+  assert.equal(groqAdapter.defaultModel, 'openai/gpt-oss-20b');
+  assert.deepEqual(groqAdapter.freeModels, ['openai/gpt-oss-20b']);
+  let calls = 0;
+  const send = async (_prompt, maxTokens) => {
+    calls++;
+    assert.equal(maxTokens, 640);
+    throw { status: 429, headers: new Headers({ 'retry-after': '42' }) };
+  };
+  await assert.rejects(groqPostModel({ free: false, consent: true }, send)('texto', 640), /Habilite Groq Free/);
+  assert.equal(calls, 0);
+  await assert.rejects(groqPostModel({ free: true, consent: true }, send)('texto', 640), /Tente em 42 s/);
+  assert.equal(calls, 1);
 });

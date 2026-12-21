@@ -1,15 +1,14 @@
 import { ChatGroq } from '@langchain/groq';
 import type { LlmAdapter } from './types.js';
+import { GROQ_MODEL } from '../context-budget.js';
 
 export const groqAdapter: LlmAdapter = {
   provider: 'groq',
   label: 'Groq (free tier)',
-  defaultModel: 'llama-3.1-8b-instant',
+  defaultModel: GROQ_MODEL,
   requiresApiKey: true,
   freeModels: [
-    'llama-3.1-8b-instant',
-    'llama-3.3-70b-versatile',
-    'gemma2-9b-it',
+    GROQ_MODEL,
   ],
   create(options, ctx) {
     const apiKey = ctx.apiKeys.groq;
