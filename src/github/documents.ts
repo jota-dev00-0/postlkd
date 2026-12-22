@@ -8,8 +8,10 @@ export interface SourceDocument {
 }
 
 export class NoMarkdownSources extends Error {
-  constructor() {
-    super('Nenhum Markdown elegível foi encontrado nas fontes.');
+  constructor(rateLimited = false) {
+    super(rateLimited
+      ? 'A busca foi interrompida pelo limite de requisições do GitHub. Aguarde a renovação ou configure GITHUB_TOKEN.'
+      : 'Nenhum Markdown elegível foi encontrado nas fontes.');
   }
 }
 
@@ -67,6 +69,7 @@ export async function discoverDocuments(
   }
   const documents: SourceDocument[] = [];
   const seen = new Set<string>();
+  let rateLimited = false;
   for (const input of inputs) {
     let name: string;
     try {
@@ -82,7 +85,9 @@ export async function discoverDocuments(
     try {
       repository = await publicRepository(name, read);
     } catch (error) {
-      report((error as Error).message);
+      const message = (error as Error).message;
+      if (message.includes('limite de requisições da API do GitHub')) rateLimited = true;
+      report(message);
       continue;
     }
     const location = '/repos/' + name;
@@ -122,14 +127,18 @@ export async function discoverDocuments(
             eligible++;
           }
         } catch (error) {
-          report(name + '/' + entry.path + ': ' + sourceError(error));
+          const reason = sourceError(error);
+          if (reason.startsWith('limite de requisições')) rateLimited = true;
+          report(name + '/' + entry.path + ': ' + reason);
         }
       }
       if (!eligible) report(name + ': nenhum Markdown elegível.');
     } catch (error) {
-      report(name + ': ' + sourceError(error));
+      const reason = sourceError(error);
+      if (reason.startsWith('limite de requisições')) rateLimited = true;
+      report(name + ': ' + reason);
     }
   }
-  if (!documents.length) throw new NoMarkdownSources();
+  if (!documents.length) throw new NoMarkdownSources(rateLimited);
   return documents;
 }

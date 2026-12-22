@@ -26,7 +26,9 @@ export function repositoryName(input: string): string {
 
 export function sourceError(error: unknown): string {
   const response = (error as { response?: { status?: number; headers?: Record<string, string> } })?.response;
-  if (response?.status === 429 || response?.headers?.['x-ratelimit-remaining'] === '0') return 'cota GitHub esgotada';
+  if (response?.status === 429 || response?.headers?.['x-ratelimit-remaining'] === '0') {
+    return 'limite de requisições da API do GitHub atingido; aguarde a renovação ou configure GITHUB_TOKEN';
+  }
   if (response?.status === 401 || response?.status === 403 || response?.status === 404) return 'repositório ou arquivo inacessível';
   return response?.status ? 'GitHub retornou HTTP ' + response.status : 'falha de rede ou resposta inválida do GitHub';
 }

@@ -22,11 +22,19 @@ test('02-fontes AC 01 interpreta URL e owner/repo e verifica a branch', async ()
 test('02-fontes AC 09 erros dizem fonte e categoria sem vazar cabeçalhos', async () => {
   for (const [error, reason] of [
     [{response: {status: 404}}, /org\/x:.*inacessível/],
-    [{response: {status: 403, headers: {'x-ratelimit-remaining': '0'}}}, /org\/x:.*cota/],
+    [{response: {status: 403, headers: {'x-ratelimit-remaining': '0'}}}, /org\/x:.*limite de requisições/],
     [new Error('segredo de rede'), /org\/x:.*falha de rede/],
   ]) {
     await assert.rejects(publicRepository('org/x', async () => {throw error;}), reason);
   }
+});
+
+test('02-fontes limite do GitHub não é confundido com ausência de Markdown', async () => {
+  const messages = [];
+  await assert.rejects(discoverDocuments(['org/x'], undefined, (line) => messages.push(line),
+    async () => { throw { response: { status: 403, headers: { 'x-ratelimit-remaining': '0' } } }; }),
+  /busca foi interrompida pelo limite de requisições/);
+  assert.match(messages.join('\n'), /configure GITHUB_TOKEN/);
 });
 
 const revision = 'a'.repeat(40), tree = 'b'.repeat(40);
@@ -154,7 +162,8 @@ test('02-fontes AC 09 AC 10 motivos chegam ao terminal e não há geração sem 
       outputRoot: () => '/unused',
       groqPostModel: () => assert.fail('não deve enviar documentos'),
     });
-  for (const diagnostic of ['org/missing: repositório ou arquivo inacessível', 'org/quota: cota GitHub esgotada',
+  for (const diagnostic of ['org/missing: repositório ou arquivo inacessível',
+    'org/quota: limite de requisições da API do GitHub atingido; aguarde a renovação ou configure GITHUB_TOKEN',
     'org/network: falha de rede ou resposta inválida do GitHub', 'org/x: nenhum Markdown elegível.']) {
     assert.ok(lines.includes(diagnostic), diagnostic);
   }
