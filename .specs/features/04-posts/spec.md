@@ -52,7 +52,7 @@ Como autor que revisa o conteúdo antes da publicação, preciso deste resultado
 8. WHEN o post é gerado THEN as hashtags SHALL corresponder à pauta e ao público até o máximo configurado, cinco por padrão. (RF-23)
 9. O post SHALL omitir promessas de impressões ou alcance decorrentes das hashtags. (RF-23)
 10. Cada post SHALL incluir um prompt visual copiável que descreva uma imagem coerente com sua pauta. (RF-24)
-11. As afirmações sobre funcionalidades, métricas, experiências e resultados do projeto SHALL ter suporte nos dados fornecidos. (RF-25)
+11. O rascunho SHALL indicar ao menos um documento recebido como referência, aceitando paráfrases e inferências plausíveis sem exigir citação literal. (RF-25, ajuste posterior solicitado pelo autor)
 12. O texto SHALL distinguir explicações gerais das afirmações factuais sobre o projeto. (RF-25)
 13. WHEN um rascunho é salvo THEN as fontes do post SHALL identificar arquivos e repositórios utilizados e referenciar os trechos RAG quando identificáveis. (RF-26, RNF-09)
 14. IF a quantidade solicitada excede as pautas sustentáveis THEN a CLI SHALL oferecer gerar menos posts ou receber informações adicionais. (RF-27)

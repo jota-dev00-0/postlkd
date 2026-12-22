@@ -123,7 +123,7 @@ Proof: run behavior | ok 04-posts AC 09
 **C10** - Cada post SHALL incluir um prompt visual copiável que descreva uma imagem coerente com sua pauta. (RF-24, AC 10)
 Proof: run behavior | ok 04-posts AC 10
 
-**C11** - As afirmações sobre funcionalidades, métricas, experiências e resultados do projeto SHALL ter suporte nos dados fornecidos. (RF-25, AC 11)
+**C11** - O rascunho SHALL indicar ao menos um documento recebido como referência, aceitando paráfrases e inferências plausíveis sem exigir citação literal. (RF-25, AC 11, ajuste posterior solicitado pelo autor)
 Proof: run behavior | ok 04-posts AC 11
 
 **C12** - O texto SHALL distinguir explicações gerais das afirmações factuais sobre o projeto. (RF-25, AC 12)

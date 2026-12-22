@@ -95,14 +95,16 @@ test('04-posts AC 10 devolve prompt copiável associado ao rascunho', async () =
   await assert.rejects(draftPost(engine(async () => ({ ...response, imagePrompt: '' })), request, topic), /campos/);
 });
 
-test('04-posts AC 11 exige evidência e referencia somente fonte entregue', async () => {
+test('04-posts AC 11 aceita paráfrase e referencia somente fonte entregue', async () => {
   await assert.rejects(draftPost(engine(async (prompt) => {
-    assert.match(prompt, /Afirme somente funcionalidades, métricas, experiências e resultados sustentados/);
+    assert.match(prompt, /permita paráfrases e inferências plausíveis/);
     return { ...response, sourceIds: [2], body: 'Recurso avulso não documentado.' };
   }), request, topic), /fontes válidas/);
-  await assert.rejects(draftPost(engine(async () => ({
-    ...response, evidence: [{ sourceId: 1, quote: 'reduz o tempo pela metade' }],
-  })), request, topic), /trecho literal válido/);
+  const draft = await draftPost(engine(async () => ({
+    ...response, body: 'Uma abordagem prática para validar entradas.', evidence: undefined,
+  })), request, topic);
+  assert.equal(draft.body, 'Uma abordagem prática para validar entradas.');
+  assert.equal(draft.sources[0].path, 'README.md');
 });
 
 test('04-posts AC 12 instrução distingue explicação geral de fato do projeto', async () => {
@@ -209,7 +211,7 @@ test('04-posts AC 16 rascunho recusado não impede validar os posts seguintes', 
   let calls = 0;
   const service = await batchServices(t, async () => [
     { topics: planned },
-    { ...response, evidence: [{ sourceId: 1, quote: 'trecho inexistente' }] },
+    { ...response, sourceIds: [] },
     response,
     response,
   ][calls++]);
@@ -217,7 +219,7 @@ test('04-posts AC 16 rascunho recusado não impede validar os posts seguintes', 
   assert.equal(calls, 4);
   assert.deepEqual(first.completed, ['post-02', 'post-03']);
   assert.deepEqual(first.pending, ['post-01']);
-  assert.match(first.reason, /^post-01:.*trecho literal/);
+  assert.match(first.reason, /^post-01:.*fontes válidas/);
   assert.deepEqual(await listPosts(service.root, first.id), ['post-02', 'post-03']);
 
   const resumed = await resumeBatch({ ...service, model: async () => response }, first.id);
