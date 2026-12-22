@@ -2,22 +2,55 @@
 
 CLI para criar rascunhos de LinkedIn a partir de Markdown de repositórios GitHub públicos. Cada post tem texto, hashtags, prompt copiável de imagem e fontes.
 
-## Gerar e revisar posts
+## Como rodar
 
-Pré-requisitos: Node.js 22 ou superior e npm. Instale as dependências e configure `GROQ_API_KEY` de uma conta Groq Free em `.env`.
+Pré-requisitos: Node.js 22+ e npm. Para modo RAG (contexto grande/Q&A), Docker com a porta 8000 livre.
 
 ```bash
 npm ci
-cp .env.example .env
+cp .env.example .env   # defina GROQ_API_KEY (conta Groq Free)
 npm run build
-node dist/index.js
+node dist/index.js      # menu interativo
 ```
 
-No menu, escolha **Criar** e informe um ou mais repositórios, por exemplo `owner/repo`. O padrão é cinco posts. O programa usa `openai/gpt-oss-20b` e pede autorização antes do envio à Groq. O Chroma é necessário quando os arquivos ultrapassam o orçamento de contexto. Para prepará-lo, execute `docker compose up -d`.
+Modo desenvolvimento (sem build): `npm run dev -- <comando>`.
 
-Os lotes ficam em `output/post-AAAA-WNN/content/`. Edite os arquivos Markdown no seu editor e consulte a versão atual pelo histórico. Em **Gerenciar conteúdos**, você pode excluir os alvos escolhidos ou retomar apenas os posts pendentes do mesmo lote.
+## Comandos (CLI)
 
-Depois de instalar o binário localmente com `npm link`, use `postlkd`, `postlkd criar`, `postlkd historico`, `postlkd gerenciar` ou `postlkd configurar`. Rode `postlkd --help` para ver os subcomandos e `npm test` para testar com integrações simuladas.
+| Comando | O que faz |
+| --- | --- |
+| `node dist/index.js` | Abre o menu (Criar, Consultar lotes, Gerenciar, Configurações) |
+| `node dist/index.js criar` | Gera posts a partir de repositórios GitHub públicos |
+| `node dist/index.js historico` | Lista lotes e abre o Markdown gerado |
+| `node dist/index.js gerenciar` | Exclui conteúdos ou retoma posts pendentes |
+| `node dist/index.js configurar` | Salva preferências (idioma, tom, público, tamanho) |
+| `node dist/index.js readme <owner> <repo>` | Indexa o README no Chroma (para Q&A/RAG) |
+| `node dist/index.js ask "pergunta" [-p provider] [-m modelo]` | Pergunta sobre docs indexados |
+| `node dist/index.js providers` | Lista providers/modelos disponíveis |
+| `npm run chat` | Chat RAG interativo |
+
+Após `npm link`, troque `node dist/index.js` por `postlkd`.
+
+## Exemplos
+
+```bash
+# Gerar posts (não precisa indexar antes: a descoberta de Markdown é automática)
+node dist/index.js criar
+# informe: facebook/react   (ou URL; vários separados por espaço)
+# os rascunhos saem em output/post-AAAA-WNN/content/
+
+# Consultar/gerenciar lotes
+node dist/index.js historico
+node dist/index.js gerenciar
+
+# Fluxo Q&A sobre README (requer Chroma)
+docker compose up -d
+node dist/index.js readme vercel next.js
+node dist/index.js ask "Como instalo as dependências?" -p groq
+npm run chat
+```
+
+Notas: o gerador usa `openai/gpt-oss-20b` (Groq) e pede autorização antes do envio. O Chroma só é necessário quando os arquivos ultrapassam o orçamento de contexto ou para os comandos `readme/ask/chat`. Os lotes ficam em `output/post-AAAA-WNN/content/`; edite o Markdown no seu editor e use **Gerenciar conteúdos** para retomar pendentes.
 
 ## Comandos de documentação
 
