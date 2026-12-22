@@ -6,7 +6,7 @@ import { providersCommand } from './cli/providers.js';
 import { createInterface } from 'node:readline/promises';
 import { configure, createFromTerminal, resumeFromTerminal } from './cli/create.js';
 import { showHistory } from './cli/history.js';
-import { runMenu, type Terminal } from './cli/menu.js';
+import { questionPrompt, runMenu, type Terminal } from './cli/menu.js';
 import { outputRoot } from './storage/batch-paths.js';
 import { redactSecrets } from './core/post-context.js';
 import { realpathSync } from 'node:fs';
@@ -24,7 +24,7 @@ async function terminalSession(action: (terminal: Terminal, signal: AbortSignal)
   const terminal: Terminal = {
     decorations: !!process.stdout.isTTY && (process.stdout.columns ?? 0) >= 40 &&
       process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb',
-    ask: (prompt) => reader.question(prompt, { signal: controller.signal }),
+    ask: (prompt) => reader.question(questionPrompt(prompt, terminal.decorations), { signal: controller.signal }),
     write: (line) => console.log(line),
   };
   try {

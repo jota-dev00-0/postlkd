@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaults, readPreferences, savePreferences } from '../dist/config/preferences.js';
-import { menuItems, runMenu } from '../dist/cli/menu.js';
+import { menuItems, questionPrompt, runMenu } from '../dist/cli/menu.js';
 import { createFromTerminal } from '../dist/cli/create.js';
 import { createBatch } from '../dist/core/post-batch.js';
 import { NoMarkdownSources } from '../dist/github/documents.js';
@@ -52,6 +52,11 @@ test('01-cli AC 08 o menu funciona sem cor, com opções curtas', async () => {
   assert.doesNotMatch(output, /\x1b|┌/);
   assert.ok(output.split('\n').every((line) => line.length <= 30));
   assert.deepEqual(visited, ['Configurações']);
+});
+
+test('01-cli separa visualmente as perguntas das respostas com e sem cor', () => {
+  assert.equal(questionPrompt('Escolha: ', false), '\n> Escolha: ');
+  assert.equal(questionPrompt('Escolha: ', true), '\n\x1b[36m›\x1b[0m Escolha: ');
 });
 
 const form = ['org/a', '1', '2', 'en', 'devs', 'casual', 'curto', 'TypeScript', '4', 's'];

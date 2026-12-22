@@ -9,6 +9,10 @@ export const menuItems = [
 ] as const;
 export type MenuAction = typeof menuItems[number];
 
+export function questionPrompt(prompt: string, decorations: boolean): string {
+  return '\n' + (decorations ? '\x1b[36m›\x1b[0m ' : '> ') + prompt;
+}
+
 export function heading(terminal: Terminal, label: string): void {
   terminal.write(terminal.decorations
     ? '\n\x1b[36m┌─ ' + label + ' ─┐\x1b[0m'
