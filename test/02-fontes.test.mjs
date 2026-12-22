@@ -5,8 +5,19 @@ import { discoverDocuments } from '../dist/github/documents.js';
 import { indexSelectedSources } from '../dist/core/vectorstore.js';
 import { defaults } from '../dist/config/preferences.js';
 import { createFromTerminal } from '../dist/cli/create.js';
+import { createGithubClient } from '../dist/github/client.js';
+import { readFile } from 'node:fs/promises';
 
 const pub = { private: false, visibility: 'public', default_branch: 'main' };
+
+test('02-fontes RF-41 GITHUB_TOKEN configura autenticação e está documentado', async () => {
+  const token = 'token-local-de-teste';
+  const client = createGithubClient(token);
+  assert.equal(client.defaults.headers.Authorization, 'Bearer ' + token);
+  assert.equal(createGithubClient().defaults.headers.Authorization, undefined);
+  assert.match(await readFile('.env.example', 'utf8'), /^GITHUB_TOKEN=$/m);
+  assert.match(await readFile('README.md', 'utf8'), /Fine-grained tokens/);
+});
 
 test('02-fontes AC 01 interpreta URL e owner/repo e verifica a branch', async () => {
   assert.equal(repositoryName('https://github.com/Org/Project.git/'), 'org/project');

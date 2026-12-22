@@ -15,6 +15,12 @@ node dist/index.js      # menu interativo
 
 Modo desenvolvimento (sem build): `npm run dev -- <comando>`.
 
+### Token para consultar o GitHub
+
+Crie um **personal access token (fine-grained)** em [GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens](https://github.com/settings/personal-access-tokens/new). Dê um nome e uma data de expiração; para este MVP, que lê somente repositórios públicos, mantenha o acesso de leitura e não conceda permissões de escrita. Copie o token ao criá-lo e preencha `GITHUB_TOKEN=` no arquivo `.env` local. Não coloque o valor em `.env.example` nem faça commit do `.env`.
+
+O token é usado automaticamente nas consultas à API do GitHub. Sem ele, as requisições públicas compartilham o limite do endereço IP, e a descoberta pode parar antes de encontrar Markdown. Se a cota já se esgotou, configure o token e execute `criar` novamente.
+
 ## Comandos (CLI)
 
 | Comando | O que faz |
@@ -131,7 +137,7 @@ cp .env.example .env
 | `OPENROUTER_BASE_URL`| Endpoint do OpenRouter                                | `https://openrouter.ai/api/v1`     |
 | `CHROMA_URL`         | URL do Chroma                                         | `http://localhost:8000`            |
 | `CHROMA_COLLECTION`  | Nome da coleção no Chroma                             | `first-rag`                        |
-| `GITHUB_TOKEN`       | Token do GitHub (opcional, evita rate limit)          | —                                  |
+| `GITHUB_TOKEN`       | Token fine-grained de leitura para a API do GitHub; recomendado para evitar o limite anônimo | — |
 
 ## Uso
 

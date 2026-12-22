@@ -2,6 +2,8 @@
 
 **Approved**: 2026-12-21 - user: "execute o .specs"
 
+**Change request**: 2026-12-21 - user: "Como posso obter esse token do GitHub? E além do mais, adicione isso no .env.example, pois eu preciso disso. E isso entra como requisito funcional a partir de agora"
+
 ## Problem Statement
 
 O cliente atual lê um único README. Uma pauta pode depender de vários arquivos com nomes iguais em projetos diferentes.
@@ -51,6 +53,7 @@ Como autor que revisa o conteúdo antes da publicação, preciso deste resultado
 9. IF o repositório está inacessível, a cota de leitura se esgota ou a rede falha THEN a CLI SHALL identificar a fonte e o motivo da leitura incompleta. (RNF-08)
 10. IF a descoberta termina sem Markdown elegível THEN a CLI SHALL informar a ausência de fontes para geração. (RNF-08)
 11. IF o repositório é privado ou não é possível confirmar que é público THEN a descoberta SHALL informar que a fonte não está disponível para este lote sem ler nem indexar seu conteúdo. (RF-07)
+12. WHEN `GITHUB_TOKEN` é configurado no `.env` THEN a descoberta SHALL autenticar as chamadas à API do GitHub com esse token sem expô-lo no terminal; o exemplo de ambiente e o guia SHALL explicar como obtê-lo para leitura de repositórios públicos. (RF-41, requisito posterior solicitado pelo autor)
 
 **Independent Test** — Simular dois repositórios com docs/uso.md de conteúdos distintos, um README.md e um arquivo ignorado. Exercitar o último arquivo permitido, um excedente e um acima do limite de bytes. Reprocessar a mesma revisão, depois uma revisão com remoção e alteração. Comparar resultados por repositório e revisão.
 
@@ -66,6 +69,7 @@ Como autor que revisa o conteúdo antes da publicação, preciso deste resultado
 | RF-11 | 6 |
 | RF-12 | 7, 8 |
 | RNF-08 | 9, 10 |
+| RF-41 | 12 |
 
 ## Success Criteria
 

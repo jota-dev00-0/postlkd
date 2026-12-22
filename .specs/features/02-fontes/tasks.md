@@ -78,6 +78,9 @@ T1 → T2 → T3
 
 ## Checks
 
+**C12** - WHEN `GITHUB_TOKEN` é configurado no `.env` THEN a descoberta SHALL autenticar as chamadas à API do GitHub com esse token sem expô-lo no terminal; o exemplo de ambiente e o guia SHALL explicar como obtê-lo para leitura de repositórios públicos. (RF-41, AC 12)
+Proof: run behavior | ok 02-fontes RF-41
+
 **C1** - WHEN o usuário informa URLs GitHub ou identificadores owner/repo THEN a ingestão SHALL identificar cada repositório selecionado. (RF-07, AC 1)
 Proof: run behavior | ok 02-fontes AC 01
 
