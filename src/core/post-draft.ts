@@ -7,6 +7,8 @@ export class InsufficientSources extends Error {
   }
 }
 
+export class InvalidDraftError extends Error {}
+
 export async function draftPost(
   engine: Generation, request: PostRequest, topic: Topic | null,
 ): Promise<Draft> {
@@ -29,7 +31,7 @@ export async function draftPost(
       typeof parsed.imagePrompt !== 'string' || !parsed.title.trim() || !parsed.body.trim() || !parsed.imagePrompt.trim() ||
       !Array.isArray(parsed.hashtags) || !Array.isArray(parsed.sourceIds) || !parsed.sourceIds.length ||
       !parsed.sourceIds.every((id) => Number.isSafeInteger(id) && id > 0 && id <= sources.length)) {
-    throw new Error('A Groq devolveu um rascunho sem os campos ou as fontes válidas.');
+    throw new InvalidDraftError('A Groq devolveu um rascunho sem os campos ou as fontes válidas.');
   }
   const lines = context.trimEnd().split('\n').map((line) => (JSON.parse(line) as { text: string }).text);
   const quoteIds = new Set<number>();
@@ -40,7 +42,7 @@ export async function draftPost(
     }
   }
   if (!parsed.sourceIds.every((id) => quoteIds.has(id))) {
-    throw new Error('O rascunho não traz um trecho literal válido para cada fonte citada.');
+    throw new InvalidDraftError('O rascunho não traz um trecho literal válido para cada fonte citada.');
   }
   const hashtags = [...new Set(parsed.hashtags.filter((item) => typeof item === 'string' && /^#[\p{L}\p{N}_]+$/u.test(item)))]
     .slice(0, request.hashtagMax);

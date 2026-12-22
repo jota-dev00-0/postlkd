@@ -204,6 +204,28 @@ test('04-posts AC 16 falha parcial informa pendência e preserva edição na ret
   assert.equal(await readFile(edited, 'utf8'), 'Edição do autor.');
 });
 
+test('04-posts AC 16 rascunho recusado não impede validar os posts seguintes', async (t) => {
+  const planned = [topic, { ...topic, title: 'Segundo' }, { ...topic, title: 'Terceiro' }];
+  let calls = 0;
+  const service = await batchServices(t, async () => [
+    { topics: planned },
+    { ...response, evidence: [{ sourceId: 1, quote: 'trecho inexistente' }] },
+    response,
+    response,
+  ][calls++]);
+  const first = await createBatch(service, { ...request, quantity: 3 }, [docA], async () => false);
+  assert.equal(calls, 4);
+  assert.deepEqual(first.completed, ['post-02', 'post-03']);
+  assert.deepEqual(first.pending, ['post-01']);
+  assert.match(first.reason, /^post-01:.*trecho literal/);
+  assert.deepEqual(await listPosts(service.root, first.id), ['post-02', 'post-03']);
+
+  const resumed = await resumeBatch({ ...service, model: async () => response }, first.id);
+  assert.deepEqual(resumed.completed, ['post-01', 'post-02', 'post-03']);
+  assert.deepEqual(resumed.pending, []);
+  assert.deepEqual(await listPosts(service.root, first.id), ['post-01', 'post-02', 'post-03']);
+});
+
 test('04-posts AC 17 post avulso completo com exatamente uma chamada', async (t) => {
   let calls = 0;
   const service = await batchServices(t, async (prompt) => {

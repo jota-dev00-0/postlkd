@@ -2,7 +2,7 @@ import type { SourceDocument } from '../github/documents.js';
 import { reserveBatch } from '../storage/batch-paths.js';
 import { loadManifest, saveManifest, withBatch, type BatchManifest } from '../storage/batch-manifest.js';
 import { postId, writePost } from '../storage/post-files.js';
-import { draftPost, InsufficientSources } from './post-draft.js';
+import { draftPost, InsufficientSources, InvalidDraftError } from './post-draft.js';
 import { assertRequest, GROQ_MODEL_WINDOW, planTopics, type Generation, type PostRequest, type Topic } from './post-planner.js';
 import { prepareContext, redactSecrets, type ContextUse } from './post-context.js';
 import { PostProviderError, type PostModel } from './llm/post-provider.js';
@@ -83,11 +83,11 @@ export async function createBatch(
 async function runPending(
   services: BatchServices, id: string, manifest: BatchManifest<Topic, BatchOptions>, engine: Generation,
 ): Promise<BatchResult> {
-  let reason: string | undefined;
+  const failures: string[] = [];
   for (const item of manifest.items) {
     if (item.status !== 'pending') continue;
     if (services.signal?.aborted) {
-      reason = 'Operação cancelada.';
+      failures.push('Operação cancelada.');
       break;
     }
     try {
@@ -101,13 +101,13 @@ async function runPending(
       await saveManifest(services.root, id, manifest);
       services.report('Salvo: ' + id + '/' + item.id);
     } catch (error) {
-      reason = item.id + ': ' + (error instanceof Error ? redactSecrets(error.message) : 'falha na geração');
+      failures.push(item.id + ': ' + (error instanceof Error ? redactSecrets(error.message) : 'falha na geração'));
       await saveManifest(services.root, id, manifest);
-      break;
+      if (!(error instanceof InvalidDraftError) || services.signal?.aborted) break;
     }
   }
   return {
-    id, reason,
+    id, reason: failures.length ? failures.join('\n') : undefined,
     completed: manifest.items.filter((item) => item.status === 'completed').map((item) => item.id),
     pending: manifest.items.filter((item) => item.status === 'pending').map((item) => item.id),
   };
