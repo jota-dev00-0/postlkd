@@ -22,7 +22,7 @@ async function terminalSession(action: (terminal: Terminal, signal: AbortSignal)
   reader.on('SIGINT', () => controller.abort());
   reader.on('close', () => controller.abort());
   const terminal: Terminal = {
-    decorations: !!process.stdout.isTTY && (process.stdout.columns ?? 0) >= 40 &&
+    decorations: !!process.stdout.isTTY && (process.stdout.columns ?? 0) >= 72 &&
       process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb',
     ask: (prompt) => reader.question(questionPrompt(prompt, terminal.decorations), { signal: controller.signal }),
     write: (line) => console.log(line),

@@ -7,7 +7,7 @@ import { redactSecrets } from '../core/post-context.js';
 import { discoverDocuments, discoveryDefaults, NoMarkdownSources, type SourceDocument } from '../github/documents.js';
 import { repositoryName } from '../github/repositories.js';
 import { outputRoot } from '../storage/batch-paths.js';
-import { heading, type Terminal } from './menu.js';
+import { heading, message, review, type Terminal } from './menu.js';
 
 class Cancelled extends Error {}
 
@@ -30,10 +30,10 @@ export async function configure(terminal: Terminal): Promise<void> {
   heading(terminal, 'Configurações');
   const previous = await readPreferences();
   const preferences = await authorPreferences(terminal, previous);
-  terminal.write('Provedor: Groq Free · openai/gpt-oss-20b');
+  message(terminal, 'info', 'Provedor: Groq Free · openai/gpt-oss-20b');
   const enabled = await input(terminal, 'Habilitar conta no plano gratuito da Groq? (s/N)', previous.groqFree ? 's' : 'n');
   await savePreferences({ ...preferences, groqFree: enabled.toLowerCase() === 's' });
-  terminal.write('Preferências salvas. Modo de imagem: somente prompt.');
+  message(terminal, 'success', 'Preferências salvas. Modo de imagem: somente prompt.');
 }
 
 function positiveSetting(key: string, fallback?: number): number | undefined {
@@ -42,17 +42,20 @@ function positiveSetting(key: string, fallback?: number): number | undefined {
 }
 
 async function consent(terminal: Terminal, savedFree: boolean): Promise<boolean> {
-  if (savedFree) terminal.write('Conta Groq Free habilitada nas preferências.');
-  terminal.write(groqNotice);
+  if (savedFree) message(terminal, 'info', 'Conta Groq Free habilitada nas preferências.');
+  message(terminal, 'warning', groqNotice);
   const prompt = savedFree ? 'Autoriza o envio à Groq? (s/N)' : 'Habilita Groq Free nesta sessão e autoriza o envio? (s/N)';
   return (await input(terminal, prompt)).toLowerCase() === 's';
 }
 
 export function showBatchResult(terminal: Terminal, result: BatchResult): void {
-  terminal.write('Lote ' + result.id + ' · ' + result.completed.length + ' post(s) salvo(s).');
-  if (result.reason) terminal.write(result.reason);
-  if (result.pending.length) terminal.write('Pendentes: ' + result.pending.join(', ') + '. Use Gerenciar conteúdos para retomar.');
-  terminal.write('Abra o histórico para copiar o prompt visual. Edite o Markdown no seu editor.');
+  if (terminal.decorations) heading(terminal, 'Resultado do lote');
+  message(terminal, result.completed.length ? 'success' : 'warning',
+    'Lote ' + result.id + ' · ' + result.completed.length + ' post(s) salvo(s).');
+  if (result.reason) message(terminal, 'warning', result.reason);
+  if (result.pending.length) message(terminal, 'warning',
+    'Pendentes: ' + result.pending.join(', ') + '. Use Gerenciar conteúdos para retomar.');
+  message(terminal, 'info', 'Abra o histórico para copiar o prompt visual. Edite o Markdown no seu editor.');
 }
 
 export async function createFromTerminal(
@@ -63,7 +66,7 @@ export async function createFromTerminal(
   let stage = 'Configuração';
   try {
     heading(terminal, 'Criar posts');
-    terminal.write('Digite :sair em qualquer pergunta para cancelar.');
+    message(terminal, 'info', 'Digite :sair em qualquer pergunta para cancelar.');
     const saved = await dependencies.readPreferences();
     const raw = await input(terminal, 'Repositórios públicos (URL ou owner/repo, separados por espaço)');
     if (!raw) return;
@@ -86,28 +89,37 @@ export async function createFromTerminal(
       tokenCap: positiveSetting('POSTLKD_TOKEN_CAP'),
     };
     assertRequest(request);
-    terminal.write('Fontes: ' + repositories.join(', '));
-    terminal.write(quantity + ' post(s) · ' + mode + ' · ' + language + ' · ' + length);
-    terminal.write('Público: ' + audience + ' · Tom: ' + tone);
-    terminal.write('Foco: ' + (focus || '(automático pelas fontes)'));
-    terminal.write('Groq Free · imagem: somente prompt');
+    if (terminal.decorations) review(terminal, [
+      ['Fontes', repositories.join(', ')],
+      ['Formato', quantity + ' post(s) · ' + mode + ' · ' + language + ' · ' + length],
+      ['Público', audience + ' · Tom: ' + tone],
+      ['Foco', focus || '(automático pelas fontes)'],
+      ['Provedor', 'Groq Free · imagem: somente prompt'],
+    ]);
+    else {
+      terminal.write('Fontes: ' + repositories.join(', '));
+      terminal.write(quantity + ' post(s) · ' + mode + ' · ' + language + ' · ' + length);
+      terminal.write('Público: ' + audience + ' · Tom: ' + tone);
+      terminal.write('Foco: ' + (focus || '(automático pelas fontes)'));
+      terminal.write('Groq Free · imagem: somente prompt');
+    }
     if (!await consent(terminal, saved.groqFree)) throw new Cancelled('Operação cancelada.');
 
     stage = 'Descoberta';
     signal?.throwIfAborted();
     let docs: SourceDocument[];
     for (;;) {
-      terminal.write('Buscando Markdown público...');
+      message(terminal, 'progress', 'Buscando Markdown público...');
       try {
         docs = await dependencies.discoverDocuments(repositories, {
           ...discoveryDefaults,
           maxFiles: positiveSetting('POSTLKD_MAX_FILES', discoveryDefaults.maxFiles)!,
           maxBytes: positiveSetting('POSTLKD_MAX_FILE_BYTES', discoveryDefaults.maxBytes)!,
-        }, terminal.write);
+        }, (line) => message(terminal, 'info', line));
         break;
       } catch (error) {
         if (!(error instanceof NoMarkdownSources)) throw error;
-        terminal.write('Descoberta: ' + error.message);
+        message(terminal, 'warning', 'Descoberta: ' + error.message);
         const other = await input(terminal, 'Informe outro repositório público ou pressione Enter para voltar');
         if (!other) return;
         repositories = [...new Set([...repositories, ...other.split(/[\s,]+/).map(repositoryName)])];
@@ -119,8 +131,7 @@ export async function createFromTerminal(
       }
     }
     const services = { root: dependencies.outputRoot(), signal, report: (line: string) => {
-      if (terminal.decorations) heading(terminal, line);
-      else terminal.write(line);
+      message(terminal, line.startsWith('Salvo:') ? 'success' : 'progress', line);
     },
       model: dependencies.groqPostModel({ free: true, consent: true }) };
     stage = 'Geração';
@@ -128,12 +139,12 @@ export async function createFromTerminal(
       let result;
       try {
         result = await dependencies.createBatch(services, request, docs, async (available) => {
-          terminal.write('As fontes sustentam ' + available + ' de ' + request.quantity + ' pautas.');
+          message(terminal, 'warning', 'As fontes sustentam ' + available + ' de ' + request.quantity + ' pautas.');
           return (await input(terminal, 'Gerar apenas essas pautas? (s/N)')).toLowerCase() === 's';
         });
       } catch (error) {
         if (!(error instanceof InsufficientSources)) throw error;
-        terminal.write(error.message);
+        message(terminal, 'warning', error.message);
       }
       if (result) {
         showBatchResult(terminal, result);
@@ -144,14 +155,15 @@ export async function createFromTerminal(
       request.notes = notes;
     }
   } catch (error) {
-    if (error instanceof Cancelled || signal?.aborted) terminal.write('Operação cancelada.');
-    else terminal.write(stage + ': ' + redactSecrets(error instanceof Error ? error.message : 'falha inesperada.'));
+    if (error instanceof Cancelled || signal?.aborted) message(terminal, 'warning', 'Operação cancelada.');
+    else message(terminal, 'warning', stage + ': ' + redactSecrets(error instanceof Error ? error.message : 'falha inesperada.'));
   }
 }
 
 export async function resumeFromTerminal(terminal: Terminal, root: string, id: string, signal?: AbortSignal): Promise<void> {
   const saved = await readPreferences();
   if (!await consent(terminal, saved.groqFree)) return;
-  const result = await resumeBatch({ root, signal, report: terminal.write, model: groqPostModel({ free: true, consent: true }) }, id);
+  const result = await resumeBatch({ root, signal, report: (line) => message(terminal, 'progress', line),
+    model: groqPostModel({ free: true, consent: true }) }, id);
   showBatchResult(terminal, result);
 }

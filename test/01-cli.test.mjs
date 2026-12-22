@@ -44,7 +44,8 @@ test('01-cli AC 01 o menu alcança as cinco opções', async () => {
 
 test('01-cli AC 07 o menu usa cor e caixa em terminal compatível', async () => {
   const { output } = await useMenu(true, ['0']);
-  assert.match(output, /\x1b\[36m┌─ Postlkd ─┐/);
+  assert.match(output, /\x1b\[36m  ╭─+╮/);
+  assert.match(output, /POSTLKD.*content studio/);
 });
 
 test('01-cli AC 08 o menu funciona sem cor, com opções curtas', async () => {
@@ -56,7 +57,7 @@ test('01-cli AC 08 o menu funciona sem cor, com opções curtas', async () => {
 
 test('01-cli separa visualmente as perguntas das respostas com e sem cor', () => {
   assert.equal(questionPrompt('Escolha: ', false), '\n> Escolha: ');
-  assert.equal(questionPrompt('Escolha: ', true), '\n\x1b[36m›\x1b[0m Escolha: ');
+  assert.equal(questionPrompt('Escolha: ', true), '\n\x1b[36m  ? \x1b[0m\x1b[1mEscolha: \x1b[0m');
 });
 
 const form = ['org/a', '1', '2', 'en', 'devs', 'casual', 'curto', 'TypeScript', '4', 's'];
@@ -208,7 +209,7 @@ test('01-cli AC 07 AC 09 progresso formatado e corpo de erro do modelo não é i
   cli.decorations = true;
   await createFromTerminal(cli, undefined, { ...dependencies(root),
     groqPostModel: () => async () => { throw new Error(doc.text + ' auth=exemplo'); } });
-  assert.match(cli.lines.join('\n'), /\x1b\[36m┌─ Gerando post-01 ─┐/);
+  assert.match(cli.lines.join('\n'), /\x1b\[36m◌\x1b\[0m  Gerando post-01/);
   assert.match(cli.lines.join('\n'), /Geração: Falha na chamada ao provedor/);
   assert.doesNotMatch(cli.lines.join('\n'), /CLI writes Markdown|auth=exemplo/);
 });
