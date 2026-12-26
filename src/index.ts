@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
+import { packageVersion } from './config/package-info.js';
+import { createAutomated, type CreateOptions } from './cli/create-automation.js';
 import { readmeCommand } from './cli/readme.js';
 import { askCommand } from './cli/ask.js';
 import { providersCommand } from './cli/providers.js';
@@ -65,7 +67,7 @@ export const program = new Command();
 program
   .name('postlkd')
   .description('Cria rascunhos Markdown para LinkedIn a partir de repositórios GitHub públicos.')
-  .version('1.0.0')
+  .version(packageVersion)
   .addCommand(readmeCommand)
   .addCommand(askCommand)
   .addCommand(providersCommand)
@@ -73,7 +75,34 @@ program
     '\nExemplos:\n  postlkd criar\n  postlkd historico\n  postlkd readme owner repo\n');
 
 program.command('criar').description('Criar um post ou lote semanal')
-  .action(() => terminalSession(createFromTerminal));
+  .option('--repo <owner/repo>', 'Repositório público; repita para adicionar fontes',
+    (value: string, previous: string[]) => [...previous, value], [])
+  .option('--quantidade <n>', 'Quantidade de posts')
+  .option('--modo <modo>', 'apresentação, educativo ou combinação')
+  .option('--foco <texto>', 'Foco editorial')
+  .option('--hashtags <n>', 'Máximo de hashtags')
+  .option('--groq-free', 'Confirma conta Groq Free')
+  .option('--autorizar-groq', 'Autoriza envio das fontes à Groq')
+  .action(async (options: CreateOptions) => {
+    if (!options.repo?.length && !options.quantidade && !options.modo && !options.foco &&
+        !options.hashtags && !options.groqFree && !options.autorizarGroq && process.stdin.isTTY) {
+      await terminalSession(createFromTerminal);
+      return;
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    process.once('SIGINT', cancel);
+    try {
+      const result = await createAutomated(options, (line) => console.error(redactSecrets(line)), controller.signal);
+      console.log(JSON.stringify(result));
+      if (result.pending.length || result.reason) process.exitCode = 1;
+    } catch (error) {
+      console.error(redactSecrets(error instanceof Error ? error.message : 'Falha na geração.'));
+      process.exitCode = controller.signal.aborted ? 130 : 1;
+    } finally {
+      process.removeListener('SIGINT', cancel);
+    }
+  });
 program.command('historico').description('Consultar lotes e abrir Markdown')
   .action(() => terminalSession((terminal, signal) => history(terminal, signal, false)));
 program.command('gerenciar').description('Excluir conteúdos ou retomar pendências')

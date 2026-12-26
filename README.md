@@ -1,62 +1,90 @@
 # Postlkd
 
-CLI para criar rascunhos de LinkedIn a partir de Markdown de repositórios GitHub públicos. Cada post tem texto, hashtags, prompt copiável de imagem e fontes.
+CLI para criar rascunhos Markdown de LinkedIn a partir de repositórios GitHub públicos. Cada post inclui texto, hashtags, prompt de imagem e fontes.
 
-## Como rodar
+## Instalação local
 
-Pré-requisitos: Node.js 22+ e npm. Para modo RAG (contexto grande/Q&A), Docker com a porta 8000 livre.
+Requisitos de desenvolvimento: Node.js 22+ e npm. Para RAG, instale Docker ou disponibilize um servidor Chroma.
 
 ```bash
 npm ci
-cp .env.example .env   # defina GROQ_API_KEY (conta Groq Free)
 npm run build
-node dist/index.js      # menu interativo
+npm link
+postlkd --help
+postlkd --version
 ```
 
-Modo desenvolvimento (sem build): `npm run dev -- <comando>`.
+`npm link` cria o comando global apontando para o projeto. Após alterações em TypeScript, execute `npm run build` novamente. Para remover o vínculo, use `npm unlink -g postlkd`.
 
-### Token para consultar o GitHub
-
-Crie um **personal access token (fine-grained)** em [GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens](https://github.com/settings/personal-access-tokens/new). Dê um nome e uma data de expiração; para este MVP, que lê somente repositórios públicos, mantenha o acesso de leitura e não conceda permissões de escrita. Copie o token ao criá-lo e preencha `GITHUB_TOKEN=` no arquivo `.env` local. Não coloque o valor em `.env.example` nem faça commit do `.env`.
-
-O token é usado automaticamente nas consultas à API do GitHub. Sem ele, as requisições públicas compartilham o limite do endereço IP, e a descoberta pode parar antes de encontrar Markdown. Se a cota já se esgotou, configure o token e execute `criar` novamente.
-
-## Comandos (CLI)
-
-| Comando | O que faz |
-| --- | --- |
-| `node dist/index.js` | Abre o menu (Criar, Consultar lotes, Gerenciar, Configurações) |
-| `node dist/index.js criar` | Gera posts a partir de repositórios GitHub públicos |
-| `node dist/index.js historico` | Lista lotes e abre o Markdown gerado |
-| `node dist/index.js gerenciar` | Exclui conteúdos ou retoma posts pendentes |
-| `node dist/index.js configurar` | Salva preferências (idioma, tom, público, tamanho) |
-| `node dist/index.js readme <owner> <repo>` | Indexa o README no Chroma (para Q&A/RAG) |
-| `node dist/index.js ask "pergunta" [-p provider] [-m modelo]` | Pergunta sobre docs indexados |
-| `node dist/index.js providers` | Lista providers/modelos disponíveis |
-| `npm run chat` | Chat RAG interativo |
-
-Após `npm link`, troque `node dist/index.js` por `postlkd`.
-
-## Exemplos
+### Instalar por arquivo
 
 ```bash
-# Gerar posts (não precisa indexar antes: a descoberta de Markdown é automática)
-node dist/index.js criar
-# informe: facebook/react   (ou URL; vários separados por espaço)
-# os rascunhos saem em output/post-AAAA-WNN/content/
-
-# Consultar/gerenciar lotes
-node dist/index.js historico
-node dist/index.js gerenciar
-
-# Fluxo Q&A sobre README (requer Chroma)
-docker compose up -d
-node dist/index.js readme vercel next.js
-node dist/index.js ask "Como instalo as dependências?" -p groq
-npm run chat
+npm pack --dry-run
+npm pack
+npm install -g ./postlkd-1.0.0.tgz
+postlkd --help
 ```
 
-Notas: o gerador usa `openai/gpt-oss-20b` (Groq) e pede autorização antes do envio. O Chroma só é necessário quando os arquivos ultrapassam o orçamento de contexto ou para os comandos `readme/ask/chat`. Os lotes ficam em `output/post-AAAA-WNN/content/`; edite o Markdown no seu editor e use **Gerenciar conteúdos** para retomar pendentes.
+O pacote contém o JavaScript compilado, README e licença. A instalação do pacote requer acesso às dependências npm. Use um prefixo npm do usuário ou gerenciador de versões do Node. Evite `sudo npm install -g`.
+
+## Configuração
+
+As preferências ficam em `$XDG_CONFIG_HOME/postlkd/preferences.json` ou `~/.config/postlkd/preferences.json`. Para uso global, crie `~/.config/postlkd/.env` (ou use `XDG_CONFIG_HOME`) e configure `GROQ_API_KEY`. `GITHUB_TOKEN` é opcional e aumenta a cota da API GitHub.
+
+```bash
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/postlkd"
+cp .env.example "${XDG_CONFIG_HOME:-$HOME/.config}/postlkd/.env"
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/postlkd/.env"
+```
+
+Edite o arquivo e substitua os valores de exemplo. Variáveis do processo têm prioridade sobre o `.env` do diretório atual, seguido pelo arquivo do usuário. Para desenvolvimento, também é possível copiar `.env.example` para `.env` na raiz do projeto. Não versione chaves.
+
+Os lotes ficam em `$XDG_DATA_HOME/postlkd/output` ou `~/.local/share/postlkd/output`. Para acessar lotes antigos, defina `POSTLKD_OUTPUT_DIR` com o caminho da pasta `output` anterior. Caminhos relativos são resolvidos a partir do diretório atual.
+
+### Token GitHub
+
+Em [Fine-grained tokens](https://github.com/settings/personal-access-tokens/new), crie um token de leitura com validade definida. Configure `GITHUB_TOKEN` no arquivo local. Sem token, a cota da API é compartilhada pelo endereço IP.
+
+## Comandos
+
+```bash
+postlkd                       # menu interativo
+postlkd configurar            # preferências editoriais
+postlkd criar                 # assistente interativo
+postlkd historico             # consultar lotes
+postlkd gerenciar             # retomar ou excluir conteúdos
+postlkd providers            # listar provedores
+```
+
+### Automação
+
+```bash
+postlkd criar --repo nodejs/node --quantidade 1 --modo educativo \
+  --groq-free --autorizar-groq
+```
+
+Repita `--repo` para incluir outras fontes. `--foco` define o tema e `--hashtags` limita hashtags. A automação exige confirmação explícita de conta gratuita e autorização de envio à Groq. O comando imprime JSON em stdout e progresso em stderr. Retorna código diferente de zero em caso de falha ou pendências. Use `postlkd criar --help` para opções.
+
+### RAG e perguntas
+
+```bash
+docker compose up -d          # execute na pasta do projeto
+postlkd readme nodejs node
+postlkd ask "Como instalo as dependências?" -p groq
+postlkd ask                  # chat interativo
+```
+
+A criação de posts usa Chroma apenas quando o contexto exige recuperação. Os comandos `readme` e `ask` precisam de Chroma.
+
+## Desenvolvimento e validação
+
+```bash
+npm run dev -- --help
+npm run typecheck
+npm test
+npm run build
+npm pack --dry-run
+```
 
 ## Comandos de documentação
 

@@ -1,4 +1,10 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
+import { join } from 'node:path';
+import { configDirectory } from './paths.js';
+
+// Ambiente do processo tem prioridade sobre .env local e configuração do usuário.
+loadEnv({ quiet: true });
+loadEnv({ path: join(configDirectory(), '.env'), quiet: true });
 import type { LlmProvider } from '../core/llm/types.js';
 
 export interface LlmConfig {

@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { configDirectory } from './paths.js';
 import { dirname, join } from 'node:path';
 
 export interface Preferences {
@@ -18,7 +18,7 @@ export const defaults: Preferences = {
 };
 
 function preferencePath(): string {
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'postlkd', 'preferences.json');
+  return join(configDirectory(), 'preferences.json');
 }
 
 function validate(input: Partial<Preferences>): Preferences {

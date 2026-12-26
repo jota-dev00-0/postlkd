@@ -4,3 +4,7 @@ dist/
 chroma-data/
 output/
 npm-debug.log*
+
+*.tgz
+.env.*
+!.env.example

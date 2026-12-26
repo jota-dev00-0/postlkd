@@ -1,17 +1,17 @@
 {
-  "name": "first-rag",
+  "name": "postlkd",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "CLI para gerar rascunhos de LinkedIn a partir de repositórios GitHub.",
   "bin": {
     "postlkd": "dist/index.js"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
     "chat": "tsx src/index.ts ask",
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && node -e \"require('node:fs').chmodSync('dist/index.js', 0o755)\"",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test --experimental-test-isolation=none --test-reporter=tap test/*.test.mjs"
+    "test": "npm run build && node --test --experimental-test-isolation=none --test-reporter=tap test/*.test.mjs",
+    "prepack": "npm run build"
   },
   "keywords": [],
   "type": "module",
@@ -34,5 +34,11 @@
     "@types/node": "^26.6.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
   }
 }
