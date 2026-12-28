@@ -1,13 +1,13 @@
 import { lstat, mkdir, readdir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { dataDirectory } from '../config/paths.js';
+import { postsDirectory } from '../config/paths.js';
 
 const batchName = /^post-\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])(?:-\d{2,})?$/;
 
 export function outputRoot(): string {
   return process.env.POSTLKD_OUTPUT_DIR
     ? resolve(process.env.POSTLKD_OUTPUT_DIR)
-    : join(dataDirectory(), 'output');
+    : postsDirectory();
 }
 
 export function isoWeek(date: Date): string {

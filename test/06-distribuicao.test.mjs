@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { configDirectory, dataDirectory } from '../dist/config/paths.js';
+import { configDirectory, dataDirectory, documentsDirectory, postsDirectory, nativeDocumentsDirectory } from '../dist/config/paths.js';
 import { outputRoot } from '../dist/storage/batch-paths.js';
 import { createAutomated } from '../dist/cli/create-automation.js';
 import { packageVersion } from '../dist/config/package-info.js';
@@ -20,15 +20,18 @@ test('pacote declara binário, build e versão consistente', async () => {
 });
 
 test('caminhos XDG e override de saída', () => {
-  const keys = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'POSTLKD_OUTPUT_DIR'];
+  const keys = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_DOCUMENTS_DIR', 'POSTLKD_OUTPUT_DIR'];
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   try {
     process.env.XDG_CONFIG_HOME = '/tmp/postlkd-config-test';
     process.env.XDG_DATA_HOME = '/tmp/postlkd-data-test';
     delete process.env.POSTLKD_OUTPUT_DIR;
+    process.env.XDG_DOCUMENTS_DIR = '/tmp/documentos-teste';
     assert.equal(configDirectory(), '/tmp/postlkd-config-test/postlkd');
     assert.equal(dataDirectory(), '/tmp/postlkd-data-test/postlkd');
-    assert.equal(outputRoot(), '/tmp/postlkd-data-test/postlkd/output');
+    assert.equal(documentsDirectory(), '/tmp/documentos-teste');
+    assert.equal(postsDirectory(), '/tmp/documentos-teste/posts-LinkedIn');
+    assert.equal(outputRoot(), '/tmp/documentos-teste/posts-LinkedIn');
     process.env.POSTLKD_OUTPUT_DIR = 'custom-output';
     assert.equal(outputRoot(), resolve('custom-output'));
   } finally {
@@ -37,6 +40,41 @@ test('caminhos XDG e override de saída', () => {
       else process.env[key] = previous[key];
     }
   }
+});
+
+test('consulta pastas redirecionadas nos sistemas nativos', () => {
+  const windows = String.raw`C:\Users\Ana\OneDrive\Documents`;
+  const mac = '/Users/ana/Library/Mobile Documents/com~apple~CloudDocs/Documents';
+  assert.equal(nativeDocumentsDirectory('win32', (command, args) => {
+    assert.match(command, /powershell\.exe$/i);
+    assert.ok(args.at(-1).includes('MyDocuments'));
+    return '\uFEFF' + windows + '\r\n';
+  }), windows);
+  assert.equal(nativeDocumentsDirectory('darwin', (command, args) => {
+    assert.equal(command, '/usr/bin/osascript');
+    assert.ok(args[1].includes('documents folder'));
+    return mac + '/\n';
+  }), mac + '/');
+  assert.throws(() => nativeDocumentsDirectory('win32', () => ''), /POSTLKD_OUTPUT_DIR/);
+  assert.throws(() => nativeDocumentsDirectory('darwin', () => { throw new Error(); }), /POSTLKD_OUTPUT_DIR/);
+});
+
+test('resolve pasta Documentos localizada pelo XDG', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'postlkd-docs-'));
+  const previousConfig = process.env.XDG_CONFIG_HOME;
+  const previousDocuments = process.env.XDG_DOCUMENTS_DIR;
+  t.after(async () => {
+    if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previousConfig;
+    if (previousDocuments === undefined) delete process.env.XDG_DOCUMENTS_DIR;
+    else process.env.XDG_DOCUMENTS_DIR = previousDocuments;
+    await rm(root, { recursive: true, force: true });
+  });
+  process.env.XDG_CONFIG_HOME = root;
+  delete process.env.XDG_DOCUMENTS_DIR;
+  await writeFile(join(root, 'user-dirs.dirs'), 'XDG_DOCUMENTS_DIR="$HOME/Documentos"\n');
+  assert.equal(documentsDirectory(), join((await import('node:os')).homedir(), 'Documentos'));
+  assert.equal(postsDirectory(), join(documentsDirectory(), 'posts-LinkedIn'));
 });
 
 test('configuração do usuário funciona fora do projeto e respeita ambiente', async (t) => {

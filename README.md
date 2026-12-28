@@ -39,7 +39,13 @@ chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/postlkd/.env"
 
 Edite o arquivo e substitua os valores de exemplo. Variáveis do processo têm prioridade sobre o `.env` do diretório atual, seguido pelo arquivo do usuário. Para desenvolvimento, também é possível copiar `.env.example` para `.env` na raiz do projeto. Não versione chaves.
 
-Os lotes ficam em `$XDG_DATA_HOME/postlkd/output` ou `~/.local/share/postlkd/output`. Para acessar lotes antigos, defina `POSTLKD_OUTPUT_DIR` com o caminho da pasta `output` anterior. Caminhos relativos são resolvidos a partir do diretório atual.
+Os lotes ficam em `posts-LinkedIn` dentro da pasta Documentos do sistema.
+
+- Windows consulta a pasta Documentos do sistema, incluindo redirecionamentos como OneDrive.
+- macOS consulta a pasta Documentos do usuário.
+- Linux usa a pasta Documentos configurada pelo XDG, com fallback para `~/Documents`.
+
+Execute `postlkd pasta` para ver o destino efetivo. Para usar outro destino, defina `POSTLKD_OUTPUT_DIR`. Caminhos relativos são resolvidos a partir do diretório atual. Lotes antigos permanecem no destino anterior.
 
 ### Token GitHub
 
@@ -50,6 +56,7 @@ Em [Fine-grained tokens](https://github.com/settings/personal-access-tokens/new)
 ```bash
 postlkd                       # menu interativo
 postlkd configurar            # preferências editoriais
+postlkd pasta                # destino dos documentos
 postlkd criar                 # assistente interativo
 postlkd historico             # consultar lotes
 postlkd gerenciar             # retomar ou excluir conteúdos

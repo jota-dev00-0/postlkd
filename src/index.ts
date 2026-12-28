@@ -107,6 +107,8 @@ program.command('historico').description('Consultar lotes e abrir Markdown')
   .action(() => terminalSession((terminal, signal) => history(terminal, signal, false)));
 program.command('gerenciar').description('Excluir conteúdos ou retomar pendências')
   .action(() => terminalSession((terminal, signal) => history(terminal, signal, true)));
+program.command('pasta').description('Mostrar o destino dos documentos gerados')
+  .action(() => console.log(outputRoot()));
 program.command('configurar').description('Salvar preferências reutilizáveis')
   .action(() => terminalSession(configure));
 program.action(() => terminalSession(menu));
